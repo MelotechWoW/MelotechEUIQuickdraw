@@ -5,7 +5,10 @@
 - Git baseline `df95e01`, version 0.2.6. WoW Forever interface 16001. Exact client build was not captured.
 - Earlier prototypes, 23 Dec 2026, installed EUI 10.2.3. The user observed walking while aiming, camera return on close, map focus release, native highlighting on two and three slots, and matching dry checks for the first two macros. These observations apply to those experiments only.
 - 23 Dec 2026, commit `021db60`, 0.2.6. B produced PAD2 (mapped index 6). B did not cancel. Normal toggle closed with no slot executed.
-23 Dec 2026, e8bfb2c. Highlighted and centered B returned escaped with no slot or latch. Normal bindings returned. Map focus released the listener and B closed the map. Combat only simulated.
+- 23 Dec 2026, e8bfb2c. Highlighted and centered B returned escaped with no slot or latch. Normal bindings returned. Map focus released the listener and B closed the map. Combat only simulated.
+
+- 23 Dec 2026, bfe237b. A matched all three slots while aiming. After timeout A jumped. In a fresh trial centered A reported no direction and B canceled cleanly.
+- Pending on 0.3.2: release the stick after aiming, check A against the retained slot, then cancel.
 
 ## Record each client run
 

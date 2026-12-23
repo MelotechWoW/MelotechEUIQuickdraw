@@ -6,7 +6,7 @@ An experimental controller extension for EllesmereUI Quickdraw on WoW Forever (i
 
 ## Try the current diagnostic
 
-Enable EllesmereUI and Quickdraw. In a safe spot outside combat, run `/meqd` and open your usual Quickdraw toggle within 60 seconds. Wait for the ready message and tap A while aiming, then B to cancel. If the menu stays open, close normally. The probe releases on hide, a recognized focus change, combat or a 20-second timeout. Use `/reload` to flush the bounded log to MelotechEUIQuickdrawDB.
+Enable EllesmereUI and Quickdraw. In a safe spot outside combat, run `/meqd` and open your usual Quickdraw toggle within 60 seconds. Wait for the ready message and aim at a slot, release the stick and tap A. The last highlight stays selected until you aim elsewhere or the trial ends. Tap B to cancel. If the menu stays open, close normally. The probe releases on hide, a recognized focus change, combat or a 20-second timeout. Use `/reload` to flush the bounded log to MelotechEUIQuickdrawDB.
 
 Only the installed EUI suite has been exercised. Standalone compatibility and other layouts remain unverified. Disabling this addon leaves Quickdraw's settings in place.
 

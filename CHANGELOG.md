@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Retain the last highlighted ARC slot when the stick centers so the same thumb can press A. A remains a dry check. Clear the selection on release of menu ownership.
+
 ## 0.3.1
 
 - Test A against live stick direction, highlight and prepared action without executing it. Skip the trial if either button already has a binding.

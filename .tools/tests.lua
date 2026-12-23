@@ -127,9 +127,26 @@ assert(view.selected==2)
 stick.x=-1
 probe:OnUpdate(.1)
 assert(view.selected==3)
+attrs.eqdT3,attrs.eqdK3,attrs.eqdV3="spell","spell",3
+stick.len,stick.x,stick.y=.12,0,.12
+probe:OnUpdate(.1)
+assert(view.selected==3)
 stick.len=0
 probe:OnUpdate(.1)
-assert(view.selected==nil)
+dry:OnClick()
+assert(log[#log]:find("Slot 3 %- Matched menu") and log[#log]:find("centered"))
+stick.len,stick.x,stick.y=1,1,-.5
+probe:OnUpdate(.1)
+assert(view.selected==2)
+stick.len=0
+probe:OnUpdate(.1)
+assert(view.selected==2)
+menu:Hide()
+menu:OnHide()
+idle()
+-- Even if the UI still displays the old slot, a fresh trial must start empty.
+open()
+probe:OnUpdate(.1)
 dry:OnClick()
 assert(log[#log]:find("No direction"))
 menu:Hide()

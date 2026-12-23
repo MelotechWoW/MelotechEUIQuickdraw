@@ -31,7 +31,7 @@ end
 
 -- Internal Quickdraw view methods, verified against the installed module.
 -- SetSelection paints the preview. Secure confirmation still uses the cursor.
-local view, target
+local view, target, targetPalette, targetCell
 local checkAfter
 local trialSeconds = 20
 
@@ -66,7 +66,7 @@ local function restorePointer()
     if target and view and menu:IsVisible() and view:GetSelection() == target then
         view:AdvanceArc()
     end
-    target = nil
+    target, targetPalette, targetCell, checkAfter = nil, nil, nil, nil
 end
 
 local function beginPreview()
@@ -84,7 +84,17 @@ end
 
 local function aimedSlot(stick)
     local nextSlot
-    if stick.len >= (target and 0.25 or 0.35) then
+    -- Ignore the return spring and small drift while the thumb moves to A.
+    -- Never carry a selection across menus or a changed slot assignment.
+    if stick.len < 0.35 then
+        if target and view:GetPaletteIndex() == targetPalette and target <= view:ShownCount()
+            and view:CellSlot(target) == targetCell and view:GetSelection() == target then
+            local widget = view:GetSlotWidget(target)
+            if widget and widget:IsVisible() then return target end
+        end
+        return nil
+    end
+    do
         local n = view:ShownCount()
         local step, start, full = view:ArcGeom(n)
         local angle = math.atan2(stick.x, stick.y)
@@ -107,6 +117,7 @@ local function preview(stick)
         return
     end
     if target ~= nextSlot then
+        targetPalette, targetCell = view:GetPaletteIndex(), view:CellSlot(nextSlot)
         report("Native preview slot " .. nextSlot)
         checkAfter = GetTime() + 0.5
     end
@@ -183,7 +194,7 @@ local function stop(reason)
     local button = observedButton
     observedButton = nil
     local restored = pcall(restorePointer)
-    view, target = nil, nil
+    view, target, targetPalette, targetCell, checkAfter = nil, nil, nil, nil, nil
     probe:SetScript("OnUpdate", nil)
     if not InCombatLockdown() then
         if not cleared then report("Cancel cleanup failed.", true) end
@@ -360,7 +371,8 @@ local function dryCheck()
     local slot = aimedSlot(right)
     if not slot then return "No direction" end
     if slot ~= target or slot ~= view:GetSelection() then return "Aim and highlight differ" end
-    return "Slot " .. slot .. " - " .. checkAction(slot)
+    local mode = right.len < 0.35 and " (centered)" or ""
+    return "Slot " .. slot .. " - " .. checkAction(slot) .. mode
 end
 
 dryButton:SetScript("OnClick", function()
