@@ -6,7 +6,7 @@ An experimental controller extension for EllesmereUI Quickdraw on WoW Forever (i
 
 ## Try the current diagnostic
 
-Outside combat run `/meqd`, open Quickdraw within 60 seconds, aim and release the stick. Keeping the mouse still, tap A on a harmless action within 20 seconds. If the menu stays open, cancel with B. Use `/reload` to flush the bounded log. No profile edits are required. Unsupported or conflicting bindings skip the trial.
+Run `/meqd` once to enable controller support for this account. It stays enabled across reloads and logins. Run `/meqd` again to disable it immediately. Each eligible opening starts a fresh 20-second trial. Outside combat, open Quickdraw normally, aim and release the stick. Keeping the mouse still, tap A on a harmless action within 20 seconds. If the menu stays open, cancel with B. Use `/reload` to flush the bounded log. No profile edits are required. Unsupported or conflicting bindings skip the trial.
 
 Only the installed EUI suite has been exercised. Standalone compatibility and other layouts remain unverified. Disabling this addon leaves Quickdraw's settings in place.
 

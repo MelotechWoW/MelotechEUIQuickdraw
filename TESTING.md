@@ -12,7 +12,8 @@
 - 23 Dec 2026, 8090d1a. Centered A on slot 3 sat the character down. B canceled and restored bindings. No visible Lua errors on the repeat test.
 - 23 Dec 2026, 5fb9c11. Sit and automatic close worked with restored bindings. This was an isolated action test, not native Quickdraw confirmation.
 - 0.5.0, 4b18e31. Slot 3 with no cursor movement had no native default. Select and configured Cancel resolved correctly. B canceled and bindings returned.
-- Pending on 0.5.1: verify native Select, executed slot, default removal, latch, binding cleanup, reopening and absence of taint in game.
+- Pending on 0.6.0 — verify repeated openings, B cancel, A select, saved opt-in after reload and immediate disable.
+- 0.5.1 (2db88a5), Dec 23 2026, EUI 10.2.3 menu 1 — sit and highlight executed and closed the menu. Reload forwarded after temporary default cleanup. The log ends before the final result. Movement and camera worked after reload.
 
 ## Record each client run
 

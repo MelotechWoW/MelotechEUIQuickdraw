@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Use `/meqd` once to opt in across menu openings and reloads. Repeat to disable.
+- Keep the 20-second limit per opening and isolate callbacks between openings.
+
 ## 0.5.1
 
 - Test live out-of-combat Select delegation for an unmoved pointer and an empty default. Supply only the retained slot for the duration of the hardware click. Quickdraw owns execution and closure.

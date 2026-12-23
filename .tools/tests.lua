@@ -134,11 +134,14 @@ local function idle()
 end
 local function open()
     attrs.eqdLatched=true
-    press("")
     menu:Show()
     menu:OnShow(); tick()
     assert(listener.visible and aRoute and bound==route and probe.OnUpdate)
 end
+idle()
+assert(not menu.OnShow)
+press("")
+assert(env.MelotechEUIQuickdrawDB.enabled)
 idle()
 open()
 listener:OnGamePadStick("Movement")
@@ -194,32 +197,27 @@ menu:OnHide(); tick()
 idle()
 assert(table.concat(log," "):find("Cancel F8="))
 attrs.eqdConfirm="F10"
-press("")
 menu:Show()
 menu:OnShow(); tick()
 idle()
 attrs.eqdConfirm="F9"
 attrs.eqdCancelKey="F11"
-press("")
 menu:OnShow(); tick()
 idle()
 attrs.eqdCancelKey=nil
 priorA="JUMP"
-press("")
 menu:Show()
 menu:OnShow(); tick()
 idle()
 assert(env.GetBindingAction("PAD1")=="JUMP")
 priorA=""
 prior="JUMP"
-press("")
 menu:Show()
 menu:OnShow(); tick()
 idle()
 assert(env.GetBindingAction("PAD2")=="JUMP")
 prior=""
 escape="TOGGLEGAMEMENU"
-press("")
 menu:OnShow(); tick()
 idle()
 escape=route
@@ -228,6 +226,21 @@ rawset(env,"WorldMapFrame",menu)
 probe:OnUpdate(.1)
 idle()
 rawset(env,"WorldMapFrame",nil)
+open()
+local stale = timers[20]
+press("")
+idle()
+assert(env.MelotechEUIQuickdrawDB.enabled == false)
+menu:OnShow(); tick()
+idle()
+env.MelotechEUIQuickdrawDB.enabled = true
+probe:OnEvent("PLAYER_LOGIN")
+open()
+stale()
+assert(probe.OnUpdate and listener.visible)
+probe:OnEvent("PLAYER_LEAVING_WORLD")
+idle()
+probe:OnEvent("PLAYER_ENTERING_WORLD")
 open()
 timers[20]()
 idle()

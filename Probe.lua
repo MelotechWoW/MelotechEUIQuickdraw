@@ -12,7 +12,7 @@ local leftPeak, speedPeak, deadline
 local menu, enabled, active
 local elapsed, samples, peak
 
--- Only store probe summaries. WoW saves the table on reload or logout.
+-- Store the opt-in and bounded probe summaries. WoW saves the table on reload or logout.
 local function report(message, announce)
     if type(MelotechEUIQuickdrawDB) ~= "table" then MelotechEUIQuickdrawDB = {} end
     local db = MelotechEUIQuickdrawDB
@@ -306,7 +306,6 @@ end
 
 local function start()
     if not enabled or active then return end
-    enabled = false
     report("Quickdraw opened for trial.")
     local ok, reason = pcall(blocked)
     if not ok then return report("Skipped (focus check failed).") end
@@ -318,16 +317,16 @@ local function start()
     counts = {}
     elapsed, samples, peak = 0, 0, 0
     leftPeak, speedPeak, deadline = 0, nil, GetTime() + trialSeconds
-    active = true
+    local trial = {}
+    active = trial
     probe:SetScript("OnUpdate", update)
-    local trial = deadline
     C_Timer.After(trialSeconds, function()
-        if active and deadline == trial then stop("timeout") end
+        if active == trial then stop("timeout") end
     end)
 
     if not pcall(acquire) then return stop("listener unavailable") end
     C_Timer.After(0, function()
-        if not active or deadline ~= trial then return end
+        if active ~= trial then return end
         local checked, lost = pcall(blocked)
         if not checked or lost then return stop(lost or "focus check failed") end
         local success, problem = pcall(installBindings)
@@ -344,16 +343,6 @@ probe:RegisterEvent("PLAYER_REGEN_ENABLED")
 probe:RegisterEvent("PLAYER_REGEN_DISABLED")
 probe:RegisterEvent("PLAYER_LEAVING_WORLD")
 probe:RegisterEvent("PLAYER_LOGOUT")
-probe:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_ENABLED" then disarm(); return releaseBindings() end
-    if event == "PLAYER_LOGIN" then
-        return report(version .. " loaded.")
-    end
-    if enabled then report("Disarmed before opening. " .. event) end
-    enabled = false
-    stop(event)
-end)
-
 local function locateMenu()
     local registry = EllesmereUI and EllesmereUI._ModuleNS
     local module = registry and registry.EllesmereUIQuickdraw
@@ -443,39 +432,44 @@ confirm:SetScript("PostClick", function()
     if not pcall(disarm) then report("Select cleanup failed. Close and reload.", true) end
 end)
 
+local function attach()
+    if menu then return true end
+    if not C_GamePad or not C_GamePad.GetDeviceMappedState then return false end
+    menu = locateMenu()
+    if not menu then return false end
+    menu:HookScript("OnShow", start)
+    menu:HookScript("OnHide", function() stop("hidden") end)
+    return true
+end
+
+probe:RegisterEvent("PLAYER_ENTERING_WORLD")
+probe:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_ENABLED" then disarm(); return releaseBindings() end
+    if event == "PLAYER_LOGIN" then
+        report(version .. " loaded.")
+        enabled = MelotechEUIQuickdrawDB.enabled == true
+        if enabled then attach() end
+        return
+    end
+    if event == "PLAYER_ENTERING_WORLD" then
+        if enabled and not attach() then report("Quickdraw controller support unavailable.") end
+        return
+    end
+    stop(event)
+end)
+
 SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"
 SlashCmdList.MELOTECHEUIQUICKDRAW = function()
     report(version .. " /meqd received.")
-    if active then
-        local ok, result = pcall(dryCheck)
-        if not ok then return stop("dry check failed") end
-        return report("Dry check: " .. result, true)
-    end
     if enabled then
         enabled = false
+        MelotechEUIQuickdrawDB.enabled = false
         stop("disabled")
-        return report("Probe off.", true)
+        return report("Controller support off.", true)
     end
-    if not C_GamePad or not C_GamePad.GetDeviceMappedState then
-        return report("Mapped gamepad API unavailable.", true)
-    end
-    if not menu then
-        menu = locateMenu()
-        if not menu then
-            C_Timer.After(5, function() if not menu then locateMenu() end end)
-            return report("Quickdraw unavailable. Diagnostics only.", true)
-        end
-        menu:HookScript("OnShow", start)
-        menu:HookScript("OnHide", function() stop("hidden") end)
-    end
+    if not attach() then return report("Quickdraw or gamepad API unavailable.", true) end
+    enabled = true
+    MelotechEUIQuickdrawDB.enabled = true
     bindings("Before")
-    report("Button test armed. Open Quickdraw within 60 seconds.", true)
-    local arm = {}
-    enabled = arm
-    C_Timer.After(60, function()
-        if enabled == arm then
-            enabled = false
-            report("Arm expired without Quickdraw opening.", true)
-        end
-    end)
+    report("Controller support on. Open Quickdraw normally. /meqd turns it off.", true)
 end
