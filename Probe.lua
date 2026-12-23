@@ -1,7 +1,7 @@
 local addonName = ...
 local version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "unknown"
 
--- Out-of-combat test of per-event propagation. Temporary A dry check and B cancel only.
+-- Out-of-combat test of per-event propagation. A can request only the verified sit emote. B cancels.
 local listener = CreateFrame("Frame", nil, UIParent)
 listener:Hide()
 listener:SetSize(1, 1)
@@ -59,7 +59,10 @@ local function checkAction(index)
         or value ~= button:GetAttribute("eqdV" .. index) then
         return "Action mismatch"
     end
-    return "Matched menu " .. palette .. " (" .. kind .. ")"
+    local sit = type(slot) == "table" and slot.kind == "emote"
+        and kind == "macro" and key == "macrotext"
+        and type(value) == "string" and value:lower() == "/sit"
+    return "Matched menu " .. palette .. " (" .. kind .. ")", sit
 end
 
 local function restorePointer()
@@ -143,9 +146,13 @@ local function bindings(phase)
     report(table.concat(parts, " "))
 end
 
--- A targets an ordinary button with no secure action or macro attributes.
-local dryButton = CreateFrame("Button", "MelotechEUIQuickdrawDryCheck", UIParent)
-dryButton:RegisterForClicks("AnyDown")
+-- Only the physical release can request a fixed /sit. Never copy user macro text.
+local confirm = CreateFrame("Button", "MelotechEUIQuickdrawSit", UIParent, "SecureActionButtonTemplate")
+confirm:RegisterForClicks("AnyDown", "AnyUp")
+confirm:EnableMouse(false)
+confirm:SetAttribute("useOnKeyDown", false)
+confirm:SetAttribute("macrotext", "/sit")
+local pressedCell, pressedSlot, attempted
 local observedButton, owner, pending
 local function releaseBindings()
     if not pending or InCombatLockdown() then return end
@@ -179,8 +186,8 @@ local function installBindings()
     RegisterStateDriver(owner, "combat", "[combat] yes; no")
     SetOverrideBindingClick(owner, false, "PAD2", name, "MiddleButton")
     if GetBindingAction("PAD2", true) ~= route then return "B route unavailable" end
-    SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawDryCheck", "LeftButton")
-    if GetBindingAction("PAD1", true) ~= "CLICK MelotechEUIQuickdrawDryCheck:LeftButton" then
+    SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawSit", "LeftButton")
+    if GetBindingAction("PAD1", true) ~= "CLICK MelotechEUIQuickdrawSit:LeftButton" then
         return "A route unavailable"
     end
     bindings("Open")
@@ -189,6 +196,7 @@ end
 local function stop(reason)
     if not active then return end
     active = false
+    pressedCell, pressedSlot, attempted = nil, nil, nil
     local cleared = pcall(releaseBindings)
     listener:Hide()
     local button = observedButton
@@ -323,7 +331,7 @@ local function start()
             stop(success and problem or "cancel setup error")
             return report("Button test skipped. Close normally.", true)
         end
-        report("A dry check ready. B cancels.", true)
+        report("Sit test ready. A only runs /sit. B cancels.", true)
     end)
 end
 
@@ -372,14 +380,33 @@ local function dryCheck()
     if not slot then return "No direction" end
     if slot ~= target or slot ~= view:GetSelection() then return "Aim and highlight differ" end
     local mode = right.len < 0.35 and " (centered)" or ""
-    return "Slot " .. slot .. " - " .. checkAction(slot) .. mode
+    local result, sit = checkAction(slot)
+    local same = targetPalette == view:GetPaletteIndex() and targetCell == view:CellSlot(slot)
+    return "Slot " .. slot .. " - " .. result .. mode, sit and same
 end
 
-dryButton:SetScript("OnClick", function()
-    if not active or not pending then return end
-    local ok, result = pcall(dryCheck)
+confirm:SetScript("PreClick", function(self, button, down)
+    if not active or not pending or InCombatLockdown() or button ~= "LeftButton" then return end
+    self:SetAttribute("type", nil)
+    local cell, index = pressedCell, pressedSlot
+    pressedCell, pressedSlot = nil, nil
+    local ok, result, sit = pcall(dryCheck)
     if not ok then return stop("A check failed") end
-    report("A dry check: " .. result, true)
+    if not active then return end
+    if down then
+        if sit then pressedCell, pressedSlot = targetCell, target end
+        return
+    end
+    if not sit or not cell or cell ~= targetCell or index ~= target or attempted then
+        return report("A dry check: " .. result, true)
+    end
+    attempted = true
+    report("A requested sit. " .. result)
+    self:SetAttribute("type", "macro")
+end)
+
+confirm:SetScript("PostClick", function(self)
+    if not InCombatLockdown() then self:SetAttribute("type", nil) end
 end)
 
 SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"

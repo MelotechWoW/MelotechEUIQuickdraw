@@ -51,9 +51,13 @@ foreach ($file in $files) {
 }
 $lua = Get-Content Probe.lua -Raw
 # Allow only the two non-priority routes on our private owner.
-$dry = 'SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawDryCheck", "LeftButton")'
-if ([regex]::Matches($lua, [regex]::Escape($dry)).Count -ne 1) { throw 'Review A dry check' }
+$dry = 'SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawSit", "LeftButton")'
+if ([regex]::Matches($lua, [regex]::Escape($dry)).Count -ne 1) { throw 'Review A sit check' }
 $lua = $lua.Replace($dry, '')
+$fixed = 'confirm:SetAttribute("macrotext", "/sit")'
+if (!$lua.Contains($fixed) -or $lua.Replace($fixed, '').Contains('SetAttribute("macrotext"')) {
+    throw 'Only the fixed sit command is approved for this test'
+}
 $reviewed = 'SetOverrideBindingClick(owner, false, "PAD2", name, "MiddleButton")'
 if ([regex]::Matches($lua, [regex]::Escape($reviewed)).Count -ne 1 -or
     !$lua.Contains('ClearOverrideBindings(owner)') -or !$lua.Contains('self:ClearBindings()')) {

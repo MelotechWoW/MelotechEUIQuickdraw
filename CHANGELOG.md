@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Test a single out-of-combat /sit request through a dedicated secure button when both A edges agree on Quickdraw's sit emote. Other actions remain dry checks. B closes the menu.
+
 ## 0.3.2
 
 - Retain the last highlighted ARC slot when the stick centers so the same thumb can press A. A remains a dry check. Clear the selection on release of menu ownership.

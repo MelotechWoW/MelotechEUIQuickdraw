@@ -5,7 +5,7 @@ toc:close()
 local frames, timers, now, combat = {}, {}, 0, false
 local function noop() end
 local function frame()
-    local f = { SetSize=noop, SetPoint=noop, RegisterEvent=noop, RegisterForClicks=noop }
+    local f = { SetSize=noop, SetPoint=noop, RegisterEvent=noop, EnableMouse=noop, RegisterForClicks=noop }
     function f:SetScript(key, handler) self[key] = handler end
     f.HookScript = f.SetScript
     function f:Show() self.visible = true end
@@ -27,7 +27,8 @@ function view:GetSelection() return self.selected end
 function view:SetSelection(i) self.selected = i end
 function view:AdvanceArc() self.selected = nil end
 function view:GetSlotWidget() return menu end
-function view:CellSlot(i) return i end
+local cells = {}
+function view:CellSlot(i) return cells[i] or i end
 function view:P() return {} end
 function menu:GetChildren() return {view=view} end
 
@@ -53,7 +54,7 @@ local env = {
     SetOverrideBindingClick=function(owner, priority, key, name, click)
         assert(owner==driver and not priority and not combat)
         if key=="PAD1" then
-            assert(name=="MelotechEUIQuickdrawDryCheck" and click=="LeftButton")
+            assert(name=="MelotechEUIQuickdrawSit" and click=="LeftButton")
             aRoute="CLICK "..name..":"..click
             return
         end
@@ -75,7 +76,10 @@ local env = {
     EUIQuickdrawFrame=menu, SlashCmdList={},
     EUIQuickdrawButton1={GetAttribute=function(_,key) return attrs[key] end},
     EllesmereUI={_ModuleNS={EllesmereUIQuickdraw={
-        ResolveAction=function(i) return "spell","spell",i end}}},
+        ResolveAction=function(i)
+            if type(i)=="table" then return "macro","macrotext",i.text end
+            return "spell","spell",i
+        end}}},
     C_GamePad={GetDeviceMappedState=function()
         return {buttons={false,true},sticks={{len=0},stick}}
     end}
@@ -87,7 +91,17 @@ setmetatable(env, {__index=_G, __newindex=function(t,k,v)
 end})
 local chunk = assert(loadfile("Probe.lua"))
 setfenv(chunk, env)(addon, {})
-local listener, probe, dry = unpack(frames)
+local listener, probe, confirm = unpack(frames)
+local function tapA()
+    confirm:PreClick("LeftButton", true)
+    assert(not confirm.type)
+    confirm:PostClick()
+    confirm:PreClick("LeftButton", false)
+    local action = confirm.type
+    confirm:PostClick()
+    assert(not confirm.type)
+    return action
+end
 probe:OnEvent("PLAYER_LOGIN")
 local log = env.MelotechEUIQuickdrawDB.log
 assert(log[1]:find(version.." loaded",1,true))
@@ -110,10 +124,10 @@ assert(not listener.pass)
 assert(bound==route)
 probe:OnUpdate(.1)
 assert(view.selected==1)
-dry:OnClick()
+tapA()
 assert(log[#log]:find("A dry check: Slot 1 %- Matched menu"))
 stick.x,stick.y=1,-.5
-dry:OnClick()
+tapA()
 assert(log[#log]:find("highlight differ"))
 stick.x,stick.y=0,1
 press("")
@@ -133,7 +147,7 @@ probe:OnUpdate(.1)
 assert(view.selected==3)
 stick.len=0
 probe:OnUpdate(.1)
-dry:OnClick()
+tapA()
 assert(log[#log]:find("Slot 3 %- Matched menu") and log[#log]:find("centered"))
 stick.len,stick.x,stick.y=1,1,-.5
 probe:OnUpdate(.1)
@@ -141,13 +155,41 @@ assert(view.selected==2)
 stick.len=0
 probe:OnUpdate(.1)
 assert(view.selected==2)
+assert(not tapA())
+local function prepare(kind,text)
+    cells[2]={kind=kind,text=text}
+    attrs.eqdT2,attrs.eqdK2,attrs.eqdV2="macro","macrotext",text
+    stick.len=0
+    probe:OnUpdate(.1)
+    stick.len=1
+    probe:OnUpdate(.1)
+    stick.len=0
+    probe:OnUpdate(.1)
+end
+prepare("macro","/reload")
+assert(not tapA())
+prepare("macro","/sit")
+assert(not tapA())
+prepare("emote","/sit\n/reload")
+assert(not tapA())
+prepare("emote","/sit")
+attrs.eqdV2="/reload"
+assert(not tapA())
+attrs.eqdV2="/sit"
+confirm:PreClick("LeftButton",true)
+view.selected=1
+confirm:PreClick("LeftButton",false)
+assert(not confirm.type)
+view.selected=2
+assert(tapA()=="macro" and confirm.macrotext=="/sit")
+assert(not tapA())
 menu:Hide()
 menu:OnHide()
 idle()
 -- Even if the UI still displays the old slot, a fresh trial must start empty.
 open()
 probe:OnUpdate(.1)
-dry:OnClick()
+tapA()
 assert(log[#log]:find("No direction"))
 menu:Hide()
 menu:OnHide()
