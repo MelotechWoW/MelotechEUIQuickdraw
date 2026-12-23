@@ -51,11 +51,16 @@ foreach ($file in $files) {
 }
 $lua = Get-Content Probe.lua -Raw
 # Allow only the two non-priority routes on our private owner.
-$dry = 'SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawCheck", "LeftButton")'
-if ([regex]::Matches($lua, [regex]::Escape($dry)).Count -ne 1) { throw 'Review A route probe' }
+$dry = 'SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawSelect", selectClick)'
+if ([regex]::Matches($lua, [regex]::Escape($dry)).Count -ne 1) { throw 'Review native A handoff' }
 $lua = $lua.Replace($dry, '')
-if ($lua -match 'SecureActionButtonTemplate|ResolveAction|macrotext|eqd[TKV]"|RunMacro|:Click\(') {
-    throw 'Binding diagnostics must not resolve or execute individual actions'
+if ($lua -match 'ResolveAction|macrotext|eqd[TKV]"|RunMacro|:Click\(') {
+    throw 'Quickdraw alone must resolve and execute actions'
+}
+if (!$lua.Contains('confirm:SetAttribute("type", "click")') -or
+    !$lua.Contains('item.button:SetAttribute("eqdDefault", nil)') -or
+    $lua.Replace('confirm:SetAttribute("type", "click")','').Contains('SetAttribute("type", "')) {
+    throw 'Review click delegation and temporary default cleanup'
 }
 $reviewed = 'SetOverrideBindingClick(owner, false, "PAD2", name, cancelClick)'
 if ([regex]::Matches($lua, [regex]::Escape($reviewed)).Count -ne 1 -or

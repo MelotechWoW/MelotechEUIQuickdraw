@@ -42,6 +42,12 @@ local bound, driver, prior, escape = nil, nil, "", route
 local aRoute, priorA = nil, ""
 local selectRoute = "CLICK EUIQuickdrawButton1:RightButton"
 local x = 100
+local pendingTimers={}
+local function tick()
+    local queue=pendingTimers
+    pendingTimers={}
+    for _,cb in ipairs(queue) do cb() end
+end
 local env = {
     UIParent={GetEffectiveScale=function() return 1 end},
     GetCursorPosition=function() return x,100 end,
@@ -62,7 +68,7 @@ local env = {
     SetOverrideBindingClick=function(owner, priority, key, name, click)
         assert(owner==driver and not priority and not combat)
         if key=="PAD1" then
-            assert(name=="MelotechEUIQuickdrawCheck" and click=="LeftButton")
+            assert(name=="MelotechEUIQuickdrawSelect" and click=="RightButton")
             aRoute="CLICK "..name..":"..click
             return
         end
@@ -76,13 +82,17 @@ local env = {
     CreateFrame=function() local f=frame() frames[#frames+1]=f return f end,
     InCombatLockdown=function() return combat end,
     GetTime=function() return now end, date=os.date, print=noop,
-    C_Timer={After=function(delay, cb) if delay==0 then cb() else timers[delay]=cb end end},
+    C_Timer={After=function(delay, cb) if delay==0 then table.insert(pendingTimers,cb) else timers[delay]=cb end end},
     C_AddOns={GetAddOnMetadata=function(name, key)
         assert(name==addon and key=="Version")
         return version
     end},
     EUIQuickdrawFrame=menu, SlashCmdList={},
-    EUIQuickdrawButton1={GetAttribute=function(_,key) return attrs[key] end},
+    EUIQuickdrawButton1={GetAttribute=function(_,key) return attrs[key] end,
+        SetAttribute=function(_,key,val)
+            assert(not combat and key=="eqdDefault")
+            attrs[key]=val
+        end},
     EllesmereUI={_ModuleNS={EllesmereUIQuickdraw={
         _qdInternals={CONFIRM_BUTTON="RightButton", CANCEL_BUTTON="MiddleButton"}
     }}},
@@ -98,9 +108,22 @@ end})
 local chunk = assert(loadfile("Probe.lua"))
 setfenv(chunk, env)(addon, {})
 local listener, probe, confirm = unpack(frames)
-local function tapA()
-    confirm:OnClick()
-    assert(not confirm.type and not confirm.macrotext)
+local function tapA(beforeRelease, replacement)
+    confirm:PreClick("RightButton",true)
+    assert(not confirm.type)
+    confirm:PostClick()
+    if beforeRelease then beforeRelease() end
+    confirm:PreClick("RightButton",false)
+    local slot
+    if confirm.type then
+        assert(confirm.type=="click" and confirm.clickbutton==env.EUIQuickdrawButton1)
+        slot=assert(attrs.eqdDefault)
+        if replacement then attrs.eqdDefault=replacement end
+    end
+    confirm:PostClick()
+    tick()
+    assert(not confirm.type and not confirm.clickbutton and not confirm.macrotext)
+    return slot
 end
 probe:OnEvent("PLAYER_LOGIN")
 local log = env.MelotechEUIQuickdrawDB.log
@@ -113,7 +136,7 @@ local function open()
     attrs.eqdLatched=true
     press("")
     menu:Show()
-    menu:OnShow()
+    menu:OnShow(); tick()
     assert(listener.visible and aRoute and bound==route and probe.OnUpdate)
 end
 idle()
@@ -125,8 +148,7 @@ assert(not listener.pass)
 assert(bound==route)
 probe:OnUpdate(.1)
 assert(view.selected==1)
-tapA()
-assert(log[#log]:find("Stick slot 1") and log[#log]:find("no default"))
+assert(tapA()==1 and attrs.eqdDefault==nil)
 stick.x,stick.y=1,-.5
 tapA()
 assert(log[#log]:find("highlight differ"))
@@ -138,18 +160,29 @@ assert(view.selected==3)
 stick.len=0
 probe:OnUpdate(.1)
 assert(view.selected==3)
-attrs.eqdDefault=2
-tapA()
-assert(log[#log]:find("Stick slot 3") and log[#log]:find("default slot 2"))
-x=120
-tapA()
-assert(log[#log]:find("pointer moved"))
+assert(tapA()==3 and attrs.eqdDefault==nil)
+assert(tapA(nil,2)==3 and attrs.eqdDefault==2)
+assert(not tapA() and attrs.eqdDefault==2)
+attrs.eqdDefault=nil
+assert(not tapA(function() x=120 end))
+assert(log[#log]:find("Pointer moved"))
+x=100
+attrs.eqdShown=4
+assert(not tapA())
+attrs.eqdShown=3
+attrs.eqdPal3=true
+assert(not tapA())
+attrs.eqdPal3=nil
+local setter=env.EUIQuickdrawButton1.SetAttribute
+env.EUIQuickdrawButton1.SetAttribute=function() end
+assert(not tapA())
+env.EUIQuickdrawButton1.SetAttribute=setter
 x=100
 attrs.eqdDefault=nil
 attrs.eqdConfirm="F9"
 attrs.eqdCancelKey="F8"
 menu:Hide()
-menu:OnHide()
+menu:OnHide(); tick()
 idle()
 -- Even if the UI still displays the old slot, a fresh trial must start empty.
 open()
@@ -157,37 +190,37 @@ probe:OnUpdate(.1)
 tapA()
 assert(log[#log]:find("No direction"))
 menu:Hide()
-menu:OnHide()
+menu:OnHide(); tick()
 idle()
 assert(table.concat(log," "):find("Cancel F8="))
 attrs.eqdConfirm="F10"
 press("")
 menu:Show()
-menu:OnShow()
+menu:OnShow(); tick()
 idle()
 attrs.eqdConfirm="F9"
 attrs.eqdCancelKey="F11"
 press("")
-menu:OnShow()
+menu:OnShow(); tick()
 idle()
 attrs.eqdCancelKey=nil
 priorA="JUMP"
 press("")
 menu:Show()
-menu:OnShow()
+menu:OnShow(); tick()
 idle()
 assert(env.GetBindingAction("PAD1")=="JUMP")
 priorA=""
 prior="JUMP"
 press("")
 menu:Show()
-menu:OnShow()
+menu:OnShow(); tick()
 idle()
 assert(env.GetBindingAction("PAD2")=="JUMP")
 prior=""
 escape="TOGGLEGAMEMENU"
 press("")
-menu:OnShow()
+menu:OnShow(); tick()
 idle()
 escape=route
 open()

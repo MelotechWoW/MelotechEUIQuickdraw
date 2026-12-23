@@ -11,7 +11,8 @@
 - 23 Dec 2026, b5a562a. Centered A matched retained slots 1 and 2. A on a new opening reported no direction. Both B exits restored bindings and cleared the latch.
 - 23 Dec 2026, 8090d1a. Centered A on slot 3 sat the character down. B canceled and restored bindings. No visible Lua errors on the repeat test.
 - 23 Dec 2026, 5fb9c11. Sit and automatic close worked with restored bindings. This was an isolated action test, not native Quickdraw confirmation.
-- Pending on 0.5.0: verify live Select and Cancel routes and compare stick selection to the pointer default without executing an action.
+- 0.5.0, 4b18e31. Slot 3 with no cursor movement had no native default. Select and configured Cancel resolved correctly. B canceled and bindings returned.
+- Pending on 0.5.1: verify native Select, executed slot, default removal, latch, binding cleanup, reopening and absence of taint in game.
 
 ## Record each client run
 

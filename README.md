@@ -2,11 +2,11 @@
 
 An experimental controller extension for EllesmereUI Quickdraw on WoW Forever (interface 16001). It uses Quickdraw's own menu, action configuration and selection visuals. No shared Melotech addon or controller remapping is required.
 
-**Binding diagnostic.** Use your usual toggle macro or Quickdraw menu key. B follows the active menu's verified Cancel command, using Escape if no cancel key is set. A compares the highlighted slot with the unmoved pointer default. It never executes actions. Quickdraw's own Select key still uses the mouse, so avoid that key during the test.
+**Experimental live confirmation.** A delegates the selected slot to Quickdraw's secure Select button. Any configured action in that slot can execute. B follows Quickdraw's Cancel route. For a stationary pointer and a menu without a configured default, the addon temporarily supplies the slot via EUI's internal eqdDefault attribute during the click. It does not edit profiles. This private interface can change on EUI updates.
 
 ## Try the current diagnostic
 
-Outside combat run `/meqd`, open Quickdraw within 60 seconds, aim and release the stick. Keeping the mouse still, tap A then B within 20 seconds. Use `/reload` to flush the bounded log. No profile edits are required. Unsupported or conflicting bindings skip the trial.
+Outside combat run `/meqd`, open Quickdraw within 60 seconds, aim and release the stick. Keeping the mouse still, tap A on a harmless action within 20 seconds. If the menu stays open, cancel with B. Use `/reload` to flush the bounded log. No profile edits are required. Unsupported or conflicting bindings skip the trial.
 
 Only the installed EUI suite has been exercised. Standalone compatibility and other layouts remain unverified. Disabling this addon leaves Quickdraw's settings in place.
 

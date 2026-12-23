@@ -110,10 +110,28 @@ local function bindings(phase)
     report(table.concat(parts, " "))
 end
 
--- No action attributes. Observe the live Select route without executing it.
-local confirm = CreateFrame("Button", "MelotechEUIQuickdrawCheck", UIParent)
-confirm:RegisterForClicks("AnyDown")
+-- Forward only a hardware release to EUI's own Select click. No action payloads.
+local confirm = CreateFrame("Button", "MelotechEUIQuickdrawSelect", UIParent, "SecureActionButtonTemplate")
+confirm:RegisterForClicks("AnyDown", "AnyUp")
 confirm:EnableMouse(false)
+confirm:SetAttribute("useOnKeyDown", false)
+local pressedCell, pressedSlot, handoff
+
+-- Private integration with the installed EUI angular selector. Only borrow an
+-- empty runtime default. Never touch the profile or replace a subsequent writer.
+local function disarm()
+    if not handoff or InCombatLockdown() then return end
+    local item = handoff
+    confirm:SetAttribute("type", nil)
+    confirm:SetAttribute("clickbutton", nil)
+    if item.button:GetAttribute("eqdDefault") == item.slot then
+        item.button:SetAttribute("eqdDefault", nil)
+    end
+    handoff = nil
+    report("Select cleanup slot=" .. item.slot .. " default=" ..
+        tostring(item.button:GetAttribute("eqdDefault")))
+end
+
 local observedButton, owner, pending
 local function releaseBindings()
     if not pending or InCombatLockdown() then return end
@@ -147,12 +165,13 @@ local function resolveRoutes()
     local prefix = "CLICK " .. name .. ":"
     if selectRoute ~= prefix .. api.CONFIRM_BUTTON or cancelRoute ~= prefix .. api.CANCEL_BUTTON
         or GetBindingAction("ESCAPE", true) ~= cancelRoute then return end
-    return button, name, api.CANCEL_BUTTON, selectRoute, cancelRoute, selectKey, cancelKey
+    return button, name, api.CANCEL_BUTTON, selectRoute, cancelRoute, selectKey, cancelKey, api.CONFIRM_BUTTON
 end
 
 local function installBindings()
-    local button, name, cancelClick, selectRoute, route, selectKey, cancelKey = resolveRoutes()
-    if not button then return "Unverified EUI bindings" end
+    local button, name, cancelClick, selectRoute, route, selectKey, cancelKey, selectClick = resolveRoutes()
+    if not button or selectClick ~= "RightButton" or handoff then return "Unverified EUI bindings" end
+    if button:GetAttribute("eqdDefault") ~= nil then return "Existing default preserved" end
     observedButton = button
     local opener = read(GetBindingKey, "EUI_RADIAL" .. view:GetPaletteIndex())
     report("Menu key=" .. opener .. " Select " .. selectKey .. "=" .. selectRoute ..
@@ -171,8 +190,8 @@ local function installBindings()
     RegisterStateDriver(owner, "combat", "[combat] yes; no")
     if b == "" then SetOverrideBindingClick(owner, false, "PAD2", name, cancelClick) end
     if GetBindingAction("PAD2", true) ~= route then return "B route unavailable" end
-    SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawCheck", "LeftButton")
-    if GetBindingAction("PAD1", true) ~= "CLICK MelotechEUIQuickdrawCheck:LeftButton" then
+    SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawSelect", selectClick)
+    if GetBindingAction("PAD1", true) ~= "CLICK MelotechEUIQuickdrawSelect:" .. selectClick then
         return "A route unavailable"
     end
     bindings("Open")
@@ -181,6 +200,7 @@ end
 local function stop(reason)
     if not active then return end
     active = false
+    pressedCell, pressedSlot = nil, nil
     local cleared = pcall(releaseBindings)
     listener:Hide()
     local button = observedButton
@@ -315,7 +335,7 @@ local function start()
             stop(success and problem or "cancel setup error")
             return report("Button test skipped. Close normally.", true)
         end
-        report("A compares targets only. B cancels.", true)
+        report("Live test: A selects through Quickdraw. B cancels.", true)
     end)
 end
 
@@ -325,7 +345,7 @@ probe:RegisterEvent("PLAYER_REGEN_DISABLED")
 probe:RegisterEvent("PLAYER_LEAVING_WORLD")
 probe:RegisterEvent("PLAYER_LOGOUT")
 probe:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_ENABLED" then return releaseBindings() end
+    if event == "PLAYER_REGEN_ENABLED" then disarm(); return releaseBindings() end
     if event == "PLAYER_LOGIN" then
         return report(version .. " loaded.")
     end
@@ -369,25 +389,58 @@ local function dryCheck()
     local button, _, _, selectRoute = resolveRoutes()
     if not button or button ~= observedButton then return "Route changed" end
     -- Mirror only the unmoved test from the installed EUI release snippet.
-    -- Never write EUI's cursor origin, default, bindings or secure attributes.
+    -- Decline any existing default, cursor motion or changed layout.
     local gx, gy = tonumber(button:GetAttribute("eqdGX")), tonumber(button:GetAttribute("eqdGY"))
     local scale = tonumber(button:GetAttribute("eqdScale")) or 1
     local x, y = GetCursorPosition()
     local uiScale = UIParent:GetEffectiveScale()
-    local result = "pointer moved or unknown"
-    if gx and gy and scale > 0 and math.abs(x/uiScale - gx) < scale
-        and math.abs(y/uiScale - gy) < scale then
-        local default = tonumber(button:GetAttribute("eqdDefault"))
-        result = default and ("default slot " .. default) or "no default"
+    if not gx or not gy or scale <= 0 or uiScale <= 0
+        or math.abs(x/uiScale - gx) >= scale or math.abs(y/uiScale - gy) >= scale then
+        return "Pointer moved or unknown"
     end
-    return "Stick slot " .. slot .. " | " .. selectRoute .. " | " .. result
+    if button:GetAttribute("eqdDefault") ~= nil then return "Existing default preserved" end
+    if button:GetAttribute("eqdShown") ~= view:ShownCount() or not targetCell
+        or button:GetAttribute("eqdPal" .. slot) or button:GetAttribute("eqdArmed") then
+        return "Unsupported or changed layout"
+    end
+    return "Stick slot " .. slot .. " | " .. selectRoute, slot
 end
 
-confirm:SetScript("OnClick", function()
-    if not active or not pending then return end
-    local ok, result = pcall(dryCheck)
-    if not ok then return stop("A check failed") end
-    report("A check: " .. result, true)
+local function prepareSelect(click, down)
+    local cell, previous = pressedCell, pressedSlot
+    pressedCell, pressedSlot = nil, nil
+    if click ~= "RightButton" or not active or not pending or InCombatLockdown() or handoff then return end
+    local reason, slot = dryCheck()
+    if not slot then
+        if not down then report("Select skipped: " .. reason, true) end
+        return
+    end
+    if down then
+        pressedCell, pressedSlot = targetCell, slot
+        return
+    end
+    if previous ~= slot or cell ~= targetCell then return report("Aim changed. Try A again.", true) end
+
+    local item = {button=observedButton, slot=slot}
+    handoff = item
+    -- Backstop if the UI interrupts the normal PostClick cleanup.
+    C_Timer.After(0, function() if handoff == item then disarm() end end)
+    if handoff ~= item then return end
+    item.button:SetAttribute("eqdDefault", slot)
+    if item.button:GetAttribute("eqdDefault") ~= slot then return disarm() end
+    report("Forwarding " .. reason)
+    confirm:SetAttribute("clickbutton", item.button)
+    confirm:SetAttribute("type", "click")
+end
+
+confirm:SetScript("PreClick", function(_, click, down)
+    if not pcall(prepareSelect, click, down) then
+        pcall(disarm)
+        stop("select setup failed")
+    end
+end)
+confirm:SetScript("PostClick", function()
+    if not pcall(disarm) then report("Select cleanup failed. Close and reload.", true) end
 end)
 
 SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"

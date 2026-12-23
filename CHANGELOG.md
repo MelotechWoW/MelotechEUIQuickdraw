@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Test live out-of-combat Select delegation for an unmoved pointer and an empty default. Supply only the retained slot for the duration of the hardware click. Quickdraw owns execution and closure.
+
 ## 0.5.0
 
 - Remove the action-specific test, local action resolution and forced close. Observe Quickdraw's active menu and Select command, and delegate B to the verified Cancel route. A compares targets without executing anything.
