@@ -2,6 +2,8 @@
 
 ## Baseline and evidence
 
+- Pending 0.6.1 — reload while enabled, enter combat with Quickdraw closed, leave combat and reload. Check the secure stick result and any errors. Presence of coordinates alone does not prove secure aim retention or action routing.
+
 - Git baseline `df95e01`, version 0.2.6. WoW Forever interface 16001. Exact client build was not captured.
 - Earlier prototypes, 23 Dec 2026, installed EUI 10.2.3. The user observed walking while aiming, camera return on close, map focus release, native highlighting on two and three slots, and matching dry checks for the first two macros. These observations apply to those experiments only.
 - 23 Dec 2026, commit `021db60`, 0.2.6. B produced PAD2 (mapped index 6). B did not cancel. Normal toggle closed with no slot executed.

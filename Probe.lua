@@ -442,13 +442,45 @@ local function attach()
     return true
 end
 
+-- One diagnostic sample per reload. No bindings, action attributes or EUI writes.
+local reader, watching
+local function watchCombat()
+    if reader or InCombatLockdown() then return end
+    reader = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+    reader:SetAttribute("_onstate-meqdread", [[
+        if newstate ~= "yes" or self:GetAttribute("result") then return end
+        self:SetAttribute("result", "API unavailable")
+        if not GetGamePadState then return end
+        self:SetAttribute("result", "read attempted")
+        local state = GetGamePadState()
+        local stick = state and state.sticks and state.sticks[2]
+        if not stick then
+            self:SetAttribute("result", "no right stick")
+        elseif type(stick.x) == "number" and type(stick.y) == "number" then
+            self:SetAttribute("result", "coordinates available")
+        else
+            self:SetAttribute("result", "missing coordinates")
+        end
+    ]])
+    RegisterStateDriver(reader, "meqdread", "[combat] yes; no")
+    watching = true
+    report("Secure stick check armed.")
+end
+
+local function finishRead()
+    if not watching or InCombatLockdown() then return end
+    UnregisterStateDriver(reader, "meqdread")
+    watching = false
+    if enabled then report("Secure combat stick: " .. (reader:GetAttribute("result") or "no sample")) end
+end
+
 probe:RegisterEvent("PLAYER_ENTERING_WORLD")
 probe:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_ENABLED" then disarm(); return releaseBindings() end
+    if event == "PLAYER_REGEN_ENABLED" then disarm(); releaseBindings(); return finishRead() end
     if event == "PLAYER_LOGIN" then
         report(version .. " loaded.")
         enabled = MelotechEUIQuickdrawDB.enabled == true
-        if enabled then attach() end
+        if enabled and attach() then watchCombat() end
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
@@ -465,11 +497,13 @@ SlashCmdList.MELOTECHEUIQUICKDRAW = function()
         enabled = false
         MelotechEUIQuickdrawDB.enabled = false
         stop("disabled")
+        finishRead()
         return report("Controller support off.", true)
     end
     if not attach() then return report("Quickdraw or gamepad API unavailable.", true) end
     enabled = true
     MelotechEUIQuickdrawDB.enabled = true
+    watchCombat()
     bindings("Before")
     report("Controller support on. Open Quickdraw normally. /meqd turns it off.", true)
 end

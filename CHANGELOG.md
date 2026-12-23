@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- Check secure right-stick availability once on combat entry while opted in. Combat controls remain disabled.
+
 ## 0.6.0
 
 - Use `/meqd` once to opt in across menu openings and reloads. Repeat to disable.

@@ -38,6 +38,7 @@ local attrs = {eqdPalette=1, eqdMode="ANGULAR", eqdShown=3, eqdLatched=true,
     eqdConfirm="SHIFT-DELETE",eqdGX=100,eqdGY=100,eqdScale=1}
 local addon = "MelotechEUIQuickdraw"
 local route = "CLICK EUIQuickdrawButton1:MiddleButton"
+local reader
 local bound, driver, prior, escape = nil, nil, "", route
 local aRoute, priorA = nil, ""
 local selectRoute = "CLICK EUIQuickdrawButton1:RightButton"
@@ -61,10 +62,14 @@ local env = {
         return ""
     end,
     RegisterStateDriver=function(owner, state, condition)
+        if state=="meqdread" then reader=owner; return end
         assert(state=="combat" and condition=="[combat] yes; no")
         driver=owner
     end,
-    UnregisterStateDriver=function(owner) assert(owner==driver) driver=nil end,
+    UnregisterStateDriver=function(owner, state)
+        if state=="meqdread" then assert(reader==owner); reader=nil; return end
+        assert(owner==driver) driver=nil
+    end,
     SetOverrideBindingClick=function(owner, priority, key, name, click)
         assert(owner==driver and not priority and not combat)
         if key=="PAD1" then
@@ -142,6 +147,20 @@ idle()
 assert(not menu.OnShow)
 press("")
 assert(env.MelotechEUIQuickdrawDB.enabled)
+local read = assert(loadstring(reader["_onstate-meqdread"]))
+local ctx = {self=reader, type=type, newstate="no"}
+setfenv(read, ctx)
+read()
+assert(not reader.result)
+ctx.newstate="yes"
+read()
+assert(reader.result=="API unavailable")
+reader.result=nil
+ctx.GetGamePadState=function() return {sticks={[2]={x=0,y=0}}} end
+read()
+assert(reader.result=="coordinates available")
+probe:OnEvent("PLAYER_REGEN_ENABLED")
+assert(not reader and log[#log]:find("coordinates available"))
 idle()
 open()
 listener:OnGamePadStick("Movement")
