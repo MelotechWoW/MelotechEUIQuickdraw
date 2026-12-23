@@ -1,0 +1,25 @@
+# Client acceptance
+
+## Baseline and evidence
+
+- Git baseline `df95e01`, version 0.2.6. WoW Forever interface 16001. Exact client build was not captured.
+- Earlier prototypes, 23 Dec 2026, installed EUI 10.2.3. The user observed walking while aiming, camera return on close, map focus release, native highlighting on two and three slots, and matching dry checks for the first two macros. These observations apply to those experiments only.
+- Pending on the current commit: B-button identification. Earlier testing saw a normal toggle close. No successful controller confirmation or cancellation has been established.
+
+## Record each client run
+
+Record commit, manifest version, client build, EUI version, date, steps, observed result and untested cases. Keep simulations separate. Never commit account files or macro bodies.
+
+- [ ] Clean install, existing saved data, reload, bounded logging and clean removal
+- [ ] Native controller movement, camera suppression, centered stick, rapid direction changes, stable selection and immediate release
+- [ ] Map, chat focus, other addons, unexpected close, timeout, disconnect, combat entry/exit and logout
+- [ ] Verify no stuck input, protected-action errors, taint, or polling while idle
+- [ ] Multiple menus, standalone integration, supported layouts and filtered or empty slots
+- [ ] Confirm the exact intended action and cancel without execution, including stale or mismatched targets
+
+## Before distribution
+
+- [ ] Replace the diagnostic entry point with reviewed production code. Exclude test logging and tools.
+- [ ] Confirm code and asset licensing, required notices and attribution. No distribution license has been selected here.
+- [ ] Review the pinned BigWigsMods Packager, build with uploads disabled and inspect the ZIP file list and hashes. Test an extracted clean install.
+- [ ] Verify exact tag, approved commit, manifest, changelog, compatibility, protected credentials and authorized destinations. No development tags.

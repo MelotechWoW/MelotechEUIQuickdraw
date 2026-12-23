@@ -1,3 +1,6 @@
+local addonName = ...
+local version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "unknown"
+
 -- Out-of-combat test of per-event propagation. No CVar or binding changes.
 local listener = CreateFrame("Frame", nil, UIParent)
 listener:Hide()
@@ -25,8 +28,6 @@ local function read(fn, ...)
     local ok, value = pcall(fn, ...)
     return ok and tostring(value) or "unknown"
 end
-
-
 
 -- Internal Quickdraw view methods, verified against the installed module.
 -- SetSelection paints the preview. Secure confirmation still uses the cursor.
@@ -246,7 +247,6 @@ local function update(_, dt)
     if not result then stop("no mapped state") end
 end
 
-
 local function onStick(self, stick)
     if not active then return end
     if InCombatLockdown() then return stop("combat") end
@@ -286,7 +286,6 @@ local function start()
     if not ok then return report("Skipped (focus check failed).") end
     if reason then return report("Skipped (" .. reason .. ").") end
 
-
     if not pcall(beginPreview) or not view then
         return report("No supported Quickdraw arc found.", true)
     end
@@ -315,7 +314,7 @@ probe:RegisterEvent("PLAYER_LEAVING_WORLD")
 probe:RegisterEvent("PLAYER_LOGOUT")
 probe:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
-        return report("0.2.6 loaded.")
+        return report(version .. " loaded.")
     end
     if enabled then report("Disarmed before opening. " .. event) end
     enabled = false
@@ -328,7 +327,7 @@ local function locateMenu()
     local internals = module and module._qdInternals
     local live = internals and internals.liveFrame
     local loaded = C_AddOns and C_AddOns.IsAddOnLoaded
-    report("0.2.6 core=" .. read(loaded, "EllesmereUI")
+    report(version .. " core=" .. read(loaded, "EllesmereUI")
         .. " quickdraw=" .. read(loaded, "EllesmereUIQuickdraw")
         .. " blocked=" .. tostring(not not EUI_CLIENT_BLOCKED)
         .. " button=" .. type(_G.EUIQuickdrawButton1)
@@ -337,7 +336,6 @@ local function locateMenu()
     if _G.EUIQuickdrawFrame then return _G.EUIQuickdrawFrame end
     if live and live.GetName and live:GetName() == "EUIQuickdrawFrame" then return live end
 end
-
 
 -- A second /meqd press only checks the current aim. No secure clicks or bindings.
 local function dryCheck()
@@ -357,7 +355,7 @@ end
 
 SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"
 SlashCmdList.MELOTECHEUIQUICKDRAW = function()
-    report("0.2.6 /meqd received.")
+    report(version .. " /meqd received.")
     if active then
         local ok, result = pcall(dryCheck)
         if not ok then return stop("dry check failed") end
@@ -391,8 +389,3 @@ SlashCmdList.MELOTECHEUIQUICKDRAW = function()
         end
     end)
 end
-
-
-
-
-

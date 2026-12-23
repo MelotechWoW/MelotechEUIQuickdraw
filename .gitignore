@@ -1,0 +1,8 @@
+.release/
+*.zip
+.env
+.env.*
+*.bak
+*.log
+.DS_Store
+Thumbs.db

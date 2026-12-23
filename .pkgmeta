@@ -1,0 +1,14 @@
+package-as: MelotechEUIQuickdraw
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+ignore:
+  - .github
+  - .tools
+  - .gitattributes
+  - .gitignore
+  - .release
+  - AGENTS.md
+  - CHANGELOG.md
+  - README.md
+  - TESTING.md
