@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Test A against live stick direction, highlight and prepared action without executing it. Skip the trial if either button already has a binding.
+
 ## 0.3.0
 
 - Test a temporary B binding to the active palette's verified Escape route. Skip conflicting bindings and use a secure state driver for combat cleanup.

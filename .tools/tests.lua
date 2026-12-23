@@ -5,7 +5,7 @@ toc:close()
 local frames, timers, now, combat = {}, {}, 0, false
 local function noop() end
 local function frame()
-    local f = { SetSize=noop, SetPoint=noop, RegisterEvent=noop }
+    local f = { SetSize=noop, SetPoint=noop, RegisterEvent=noop, RegisterForClicks=noop }
     function f:SetScript(key, handler) self[key] = handler end
     f.HookScript = f.SetScript
     function f:Show() self.visible = true end
@@ -37,9 +37,11 @@ local attrs = {eqdPalette=1, eqdMode="ANGULAR", eqdShown=3, eqdLatched=true,
 local addon = "MelotechEUIQuickdraw"
 local route = "CLICK EUIQuickdrawButton1:MiddleButton"
 local bound, driver, prior, escape = nil, nil, "", route
+local aRoute, priorA = nil, ""
 local env = {
     GetBindingAction=function(key)
         if key=="ESCAPE" then return escape end
+        if key=="PAD1" then return aRoute or priorA end
         if key=="PAD2" then return bound or prior end
         return ""
     end,
@@ -49,12 +51,18 @@ local env = {
     end,
     UnregisterStateDriver=function(owner) assert(owner==driver) driver=nil end,
     SetOverrideBindingClick=function(owner, priority, key, name, click)
-        assert(owner==driver and not priority and key=="PAD2" and not combat)
+        assert(owner==driver and not priority and not combat)
+        if key=="PAD1" then
+            assert(name=="MelotechEUIQuickdrawDryCheck" and click=="LeftButton")
+            aRoute="CLICK "..name..":"..click
+            return
+        end
+        assert(key=="PAD2")
         bound="CLICK "..name..":"..click
     end,
     ClearOverrideBindings=function(owner)
         assert(not combat and owner==driver)
-        bound=nil
+        bound,aRoute=nil,nil
     end,
     CreateFrame=function() local f=frame() frames[#frames+1]=f return f end,
     InCombatLockdown=function() return combat end,
@@ -79,19 +87,19 @@ setmetatable(env, {__index=_G, __newindex=function(t,k,v)
 end})
 local chunk = assert(loadfile("Probe.lua"))
 setfenv(chunk, env)(addon, {})
-local listener, probe = unpack(frames)
+local listener, probe, dry = unpack(frames)
 probe:OnEvent("PLAYER_LOGIN")
 local log = env.MelotechEUIQuickdrawDB.log
 assert(log[1]:find(version.." loaded",1,true))
 local press = env.SlashCmdList.MELOTECHEUIQUICKDRAW
 local function idle()
-    assert(not probe.OnUpdate and not listener.visible and not bound)
+    assert(not probe.OnUpdate and not listener.visible and not bound and not aRoute)
 end
 local function open()
     press("")
     menu:Show()
     menu:OnShow()
-    assert(listener.visible and bound==route and probe.OnUpdate)
+    assert(listener.visible and aRoute and bound==route and probe.OnUpdate)
 end
 idle()
 open()
@@ -102,6 +110,12 @@ assert(not listener.pass)
 assert(bound==route)
 probe:OnUpdate(.1)
 assert(view.selected==1)
+dry:OnClick()
+assert(log[#log]:find("A dry check: Slot 1 %- Matched menu"))
+stick.x,stick.y=1,-.5
+dry:OnClick()
+assert(log[#log]:find("highlight differ"))
+stick.x,stick.y=0,1
 press("")
 assert(log[#log]:find("Matched menu"))
 attrs.eqdV1=2
@@ -116,9 +130,18 @@ assert(view.selected==3)
 stick.len=0
 probe:OnUpdate(.1)
 assert(view.selected==nil)
+dry:OnClick()
+assert(log[#log]:find("No direction"))
 menu:Hide()
 menu:OnHide()
 idle()
+priorA="JUMP"
+press("")
+menu:Show()
+menu:OnShow()
+idle()
+assert(env.GetBindingAction("PAD1")=="JUMP")
+priorA=""
 prior="JUMP"
 press("")
 menu:Show()
@@ -142,7 +165,7 @@ idle()
 open()
 combat=true
 local secure = assert(loadstring(driver["_onstate-combat"]))
-setfenv(secure, {newstate="yes",self={ClearBindings=function() bound=nil end}})
+setfenv(secure, {newstate="yes",self={ClearBindings=function() bound,aRoute=nil,nil end}})
 secure()
 probe:OnEvent("PLAYER_REGEN_DISABLED")
 idle()

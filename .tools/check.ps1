@@ -50,7 +50,10 @@ foreach ($file in $files) {
     if ($file -notlike '*.tga' -and (Select-String -LiteralPath $file -Quiet -Pattern 'gh[pousr]_[a-zA-Z0-9]{30,}|github_pat_[\w]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----')) { throw "Possible credential in $file" }
 }
 $lua = Get-Content Probe.lua -Raw
-# Permit one scoped, non-priority B cancel binding only. Other changes require review.
+# Allow only the two non-priority routes on our private owner.
+$dry = 'SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawDryCheck", "LeftButton")'
+if ([regex]::Matches($lua, [regex]::Escape($dry)).Count -ne 1) { throw 'Review A dry check' }
+$lua = $lua.Replace($dry, '')
 $reviewed = 'SetOverrideBindingClick(owner, false, "PAD2", name, "MiddleButton")'
 if ([regex]::Matches($lua, [regex]::Escape($reviewed)).Count -ne 1 -or
     !$lua.Contains('ClearOverrideBindings(owner)') -or !$lua.Contains('self:ClearBindings()')) {

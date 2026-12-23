@@ -1,7 +1,7 @@
 local addonName = ...
 local version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "unknown"
 
--- Out-of-combat test of per-event propagation. Only the verified cancel route gets a temporary override.
+-- Out-of-combat test of per-event propagation. Temporary A dry check and B cancel only.
 local listener = CreateFrame("Frame", nil, UIParent)
 listener:Hide()
 listener:SetSize(1, 1)
@@ -132,8 +132,11 @@ local function bindings(phase)
     report(table.concat(parts, " "))
 end
 
+-- A targets an ordinary button with no secure action or macro attributes.
+local dryButton = CreateFrame("Button", "MelotechEUIQuickdrawDryCheck", UIParent)
+dryButton:RegisterForClicks("AnyDown")
 local observedButton, owner, pending
-local function releaseCancel()
+local function releaseBindings()
     if not pending or InCombatLockdown() then return end
     -- Only this addon's private frame owns the temporary override.
     ClearOverrideBindings(owner)
@@ -141,7 +144,7 @@ local function releaseCancel()
     pending = false
 end
 
-local function installCancel()
+local function installBindings()
     local index = view:GetPaletteIndex()
     local name = "EUIQuickdrawButton" .. index
     local button = _G[name]
@@ -153,6 +156,7 @@ local function installCancel()
     end
     observedButton = button
     if GetBindingAction("PAD2", true) ~= "" then return "B already bound" end
+    if GetBindingAction("PAD1", true) ~= "" then return "A already bound" end
     if not owner then
         owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
         -- The secure state driver can release on combat entry even in lockdown.
@@ -164,13 +168,17 @@ local function installCancel()
     RegisterStateDriver(owner, "combat", "[combat] yes; no")
     SetOverrideBindingClick(owner, false, "PAD2", name, "MiddleButton")
     if GetBindingAction("PAD2", true) ~= route then return "B route unavailable" end
+    SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawDryCheck", "LeftButton")
+    if GetBindingAction("PAD1", true) ~= "CLICK MelotechEUIQuickdrawDryCheck:LeftButton" then
+        return "A route unavailable"
+    end
     bindings("Open")
 end
 
 local function stop(reason)
     if not active then return end
     active = false
-    local cleared = pcall(releaseCancel)
+    local cleared = pcall(releaseBindings)
     listener:Hide()
     local button = observedButton
     observedButton = nil
@@ -299,12 +307,12 @@ local function start()
         if not active or deadline ~= trial then return end
         local checked, lost = pcall(blocked)
         if not checked or lost then return stop(lost or "focus check failed") end
-        local success, problem = pcall(installCancel)
+        local success, problem = pcall(installBindings)
         if not success or problem then
             stop(success and problem or "cancel setup error")
-            return report("B test skipped. Close normally.", true)
+            return report("Button test skipped. Close normally.", true)
         end
-        report("B cancel ready. Tap B once.", true)
+        report("A dry check ready. B cancels.", true)
     end)
 end
 
@@ -314,7 +322,7 @@ probe:RegisterEvent("PLAYER_REGEN_DISABLED")
 probe:RegisterEvent("PLAYER_LEAVING_WORLD")
 probe:RegisterEvent("PLAYER_LOGOUT")
 probe:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_ENABLED" then return releaseCancel() end
+    if event == "PLAYER_REGEN_ENABLED" then return releaseBindings() end
     if event == "PLAYER_LOGIN" then
         return report(version .. " loaded.")
     end
@@ -355,6 +363,13 @@ local function dryCheck()
     return "Slot " .. slot .. " - " .. checkAction(slot)
 end
 
+dryButton:SetScript("OnClick", function()
+    if not active or not pending then return end
+    local ok, result = pcall(dryCheck)
+    if not ok then return stop("A check failed") end
+    report("A dry check: " .. result, true)
+end)
+
 SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"
 SlashCmdList.MELOTECHEUIQUICKDRAW = function()
     report(version .. " /meqd received.")
@@ -381,7 +396,7 @@ SlashCmdList.MELOTECHEUIQUICKDRAW = function()
         menu:HookScript("OnHide", function() stop("hidden") end)
     end
     bindings("Before")
-    report("Cancel test armed. Open Quickdraw within 60 seconds.", true)
+    report("Button test armed. Open Quickdraw within 60 seconds.", true)
     local arm = {}
     enabled = arm
     C_Timer.After(60, function()
