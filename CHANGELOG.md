@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Test a temporary B binding to the active palette's verified Escape route. Skip conflicting bindings and use a secure state driver for combat cleanup.
+- Remove the general gamepad button listener. Confirmation remains a dry check.
+
 ## 0.2.6
 
 - Observe controller button events alongside mapped inputs during the opt-in B-button test.

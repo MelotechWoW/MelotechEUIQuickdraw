@@ -12,7 +12,7 @@ local function frame()
     function f:Hide() self.visible = false end
     function f:IsVisible() return self.visible end
     function f:EnableGamePadStick(on) self.sticks = on end
-    function f:EnableGamePadButton(on) self.buttons = on end
+    function f:SetAttribute(key,value) self[key]=value end
     function f:SetPropagateKeyboardInput(on) self.pass = on end
     return f
 end
@@ -35,7 +35,27 @@ local stick = {len=1, x=0, y=1}
 local attrs = {eqdPalette=1, eqdMode="ANGULAR", eqdShown=3, eqdLatched=true,
     eqdT1="spell", eqdK1="spell", eqdV1=1}
 local addon = "MelotechEUIQuickdraw"
+local route = "CLICK EUIQuickdrawButton1:MiddleButton"
+local bound, driver, prior, escape = nil, nil, "", route
 local env = {
+    GetBindingAction=function(key)
+        if key=="ESCAPE" then return escape end
+        if key=="PAD2" then return bound or prior end
+        return ""
+    end,
+    RegisterStateDriver=function(owner, state, condition)
+        assert(state=="combat" and condition=="[combat] yes; no")
+        driver=owner
+    end,
+    UnregisterStateDriver=function(owner) assert(owner==driver) driver=nil end,
+    SetOverrideBindingClick=function(owner, priority, key, name, click)
+        assert(owner==driver and not priority and key=="PAD2" and not combat)
+        bound="CLICK "..name..":"..click
+    end,
+    ClearOverrideBindings=function(owner)
+        assert(not combat and owner==driver)
+        bound=nil
+    end,
     CreateFrame=function() local f=frame() frames[#frames+1]=f return f end,
     InCombatLockdown=function() return combat end,
     GetTime=function() return now end, date=os.date, print=noop,
@@ -59,19 +79,19 @@ setmetatable(env, {__index=_G, __newindex=function(t,k,v)
 end})
 local chunk = assert(loadfile("Probe.lua"))
 setfenv(chunk, env)(addon, {})
-local listener, probe, buttons = unpack(frames)
+local listener, probe = unpack(frames)
 probe:OnEvent("PLAYER_LOGIN")
 local log = env.MelotechEUIQuickdrawDB.log
 assert(log[1]:find(version.." loaded",1,true))
 local press = env.SlashCmdList.MELOTECHEUIQUICKDRAW
 local function idle()
-    assert(not probe.OnUpdate and not listener.visible and not buttons.visible)
+    assert(not probe.OnUpdate and not listener.visible and not bound)
 end
 local function open()
     press("")
     menu:Show()
     menu:OnShow()
-    assert(listener.visible and buttons.visible and probe.OnUpdate)
+    assert(listener.visible and bound==route and probe.OnUpdate)
 end
 idle()
 open()
@@ -79,7 +99,7 @@ listener:OnGamePadStick("Movement")
 assert(listener.pass)
 listener:OnGamePadStick("Right")
 assert(not listener.pass)
-buttons:OnGamePadButtonDown("PAD2")
+assert(bound==route)
 probe:OnUpdate(.1)
 assert(view.selected==1)
 press("")
@@ -99,7 +119,18 @@ assert(view.selected==nil)
 menu:Hide()
 menu:OnHide()
 idle()
-assert(table.concat(log," "):find("First button down=PAD2"))
+prior="JUMP"
+press("")
+menu:Show()
+menu:OnShow()
+idle()
+assert(env.GetBindingAction("PAD2")=="JUMP")
+prior=""
+escape="TOGGLEGAMEMENU"
+press("")
+menu:OnShow()
+idle()
+escape=route
 open()
 rawset(env,"WorldMapFrame",menu)
 probe:OnUpdate(.1)
@@ -110,9 +141,14 @@ timers[20]()
 idle()
 open()
 combat=true
+local secure = assert(loadstring(driver["_onstate-combat"]))
+setfenv(secure, {newstate="yes",self={ClearBindings=function() bound=nil end}})
+secure()
 probe:OnEvent("PLAYER_REGEN_DISABLED")
 idle()
 combat=false
+probe:OnEvent("PLAYER_REGEN_ENABLED")
+assert(not driver)
 open()
 env.C_GamePad.GetDeviceMappedState=function() error("device gone") end
 probe:OnUpdate(.1)

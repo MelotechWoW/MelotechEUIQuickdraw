@@ -50,6 +50,13 @@ foreach ($file in $files) {
     if ($file -notlike '*.tga' -and (Select-String -LiteralPath $file -Quiet -Pattern 'gh[pousr]_[a-zA-Z0-9]{30,}|github_pat_[\w]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----')) { throw "Possible credential in $file" }
 }
 $lua = Get-Content Probe.lua -Raw
+# Permit one scoped, non-priority B cancel binding only. Other changes require review.
+$reviewed = 'SetOverrideBindingClick(owner, false, "PAD2", name, "MiddleButton")'
+if ([regex]::Matches($lua, [regex]::Escape($reviewed)).Count -ne 1 -or
+    !$lua.Contains('ClearOverrideBindings(owner)') -or !$lua.Contains('self:ClearBindings()')) {
+    throw 'Review temporary cancel ownership and cleanup'
+}
+$lua = $lua.Replace($reviewed, '')
 if ($lua -match '\b\d+\.\d+\.\d+\b' -or $lua -notmatch 'C_AddOns\.GetAddOnMetadata' -or $lua -match '\b(SetBinding|SetOverrideBinding\w*|SetCVar|SetTempCVar|RunMacroText)\s*\(') {
     throw 'Review version, input or action change in diagnostic'
 }

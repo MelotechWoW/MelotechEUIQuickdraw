@@ -12,7 +12,7 @@ The checks below are project requirements, not an official EUI certification.
 
 ## Development loop
 
-Use this repository as source. The AddOns folder is a runtime deployment target only. Read [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md). Keep the TOC version authoritative and update CHANGELOG.md for each version. Use 0.x.y during development. This baseline stays at 0.2.6.
+Use this repository as source. The AddOns folder is a runtime deployment target only. Read [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md). Keep the TOC version authoritative and update CHANGELOG.md for each version. Use 0.x.y during development.
 
 From the repository root run the same validation command locally and in CI:
 

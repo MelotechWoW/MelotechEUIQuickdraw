@@ -1,7 +1,7 @@
 local addonName = ...
 local version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "unknown"
 
--- Out-of-combat test of per-event propagation. No CVar or binding changes.
+-- Out-of-combat test of per-event propagation. Only the verified cancel route gets a temporary override.
 local listener = CreateFrame("Frame", nil, UIParent)
 listener:Hide()
 listener:SetSize(1, 1)
@@ -120,7 +120,7 @@ local function preview(stick)
     end
 end
 
--- Observe the effective bindings without installing any overrides.
+-- Compare effective bindings before, during and after the trial.
 local function bindings(phase)
     local parts = {phase}
     for _, key in ipairs({"PAD1", "PAD2", "ESCAPE"}) do
@@ -132,26 +132,45 @@ local function bindings(phase)
     report(table.concat(parts, " "))
 end
 
-local observedButton, sawPress, mapped
--- Separate frame so stick propagation changes never swallow button presses.
-local buttonProbe = CreateFrame("Frame", nil, UIParent)
-buttonProbe:Hide()
-buttonProbe:SetSize(1, 1)
-buttonProbe:SetPoint("CENTER")
-local function inspectOpen()
-    bindings("Open")
-    local button = _G["EUIQuickdrawButton" .. view:GetPaletteIndex()]
-    if button then
-        observedButton = button
-        report("Quickdraw select=" .. tostring(button:GetAttribute("eqdConfirm"))
-            .. " cancel=" .. tostring(button:GetAttribute("eqdCancelKey")))
+local observedButton, owner, pending
+local function releaseCancel()
+    if not pending or InCombatLockdown() then return end
+    -- Only this addon's private frame owns the temporary override.
+    ClearOverrideBindings(owner)
+    UnregisterStateDriver(owner, "combat")
+    pending = false
+end
+
+local function installCancel()
+    local index = view:GetPaletteIndex()
+    local name = "EUIQuickdrawButton" .. index
+    local button = _G[name]
+    local route = "CLICK " .. name .. ":MiddleButton"
+    if not button or button:GetAttribute("eqdPalette") ~= index
+        or not button:GetAttribute("eqdLatched")
+        or GetBindingAction("ESCAPE", true) ~= route then
+        return "No verified Quickdraw cancel route"
     end
+    observedButton = button
+    if GetBindingAction("PAD2", true) ~= "" then return "B already bound" end
+    if not owner then
+        owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+        -- The secure state driver can release on combat entry even in lockdown.
+        owner:SetAttribute("_onstate-combat", [[
+            if newstate == "yes" then self:ClearBindings() end
+        ]])
+    end
+    pending = true
+    RegisterStateDriver(owner, "combat", "[combat] yes; no")
+    SetOverrideBindingClick(owner, false, "PAD2", name, "MiddleButton")
+    if GetBindingAction("PAD2", true) ~= route then return "B route unavailable" end
+    bindings("Open")
 end
 
 local function stop(reason)
     if not active then return end
     active = false
-    buttonProbe:Hide()
+    local cleared = pcall(releaseCancel)
     listener:Hide()
     local button = observedButton
     observedButton = nil
@@ -159,7 +178,7 @@ local function stop(reason)
     view, target = nil, nil
     probe:SetScript("OnUpdate", nil)
     if not InCombatLockdown() then
-        pcall(buttonProbe.EnableGamePadButton, buttonProbe, false)
+        if not cleared then report("Cancel cleanup failed.", true) end
         pcall(listener.EnableGamePadStick, listener, false)
     end
     if not restored then report("Pointer restore failed.") end
@@ -205,16 +224,6 @@ end
 local function sample()
     local state = C_GamePad.GetDeviceMappedState()
     if not state or not state.sticks then return false end
-    if state.buttons then
-        local base = state.buttons[0] == nil and 1 or 0
-        for index, down in pairs(state.buttons) do
-            if (down == true or down == 1) and not mapped[index] then
-                mapped[index] = true
-                report("Mapped index " .. index .. " binding=" ..
-                    read(C_GamePad.ButtonIndexToBinding, index - base))
-            end
-        end
-    end
     local right = state.sticks[2]
     if not right then return false end
     peak = math.max(peak, right.len)
@@ -257,20 +266,6 @@ local function onStick(self, stick)
     counts[stick] = (counts[stick] or 0) + 1
 end
 
-local function watchButton()
-    buttonProbe:SetPropagateKeyboardInput(true)
-    buttonProbe:SetScript("OnGamePadButtonDown", function(_, key)
-        if not active or sawPress then return end
-        local ok, reason = pcall(blocked)
-        if not ok or reason then return stop(reason or "focus check failed") end
-        sawPress = true
-        report("First button down=" .. tostring(key) ..
-            " index=" .. read(C_GamePad.ButtonBindingToIndex, key))
-    end)
-    buttonProbe:EnableGamePadButton(true)
-    buttonProbe:Show()
-end
-
 local function acquire()
     listener:SetPropagateKeyboardInput(true)
     listener:SetScript("OnGamePadStick", onStick)
@@ -289,7 +284,6 @@ local function start()
     if not pcall(beginPreview) or not view then
         return report("No supported Quickdraw arc found.", true)
     end
-    sawPress, mapped = false, {}
     counts = {}
     elapsed, samples, peak = 0, 0, 0
     leftPeak, speedPeak, deadline = 0, nil, GetTime() + trialSeconds
@@ -301,18 +295,26 @@ local function start()
     end)
 
     if not pcall(acquire) then return stop("listener unavailable") end
-    if not pcall(watchButton) then report("Button event unavailable") end
     C_Timer.After(0, function()
-        if active and deadline == trial and menu:IsVisible() then pcall(inspectOpen) end
+        if not active or deadline ~= trial then return end
+        local checked, lost = pcall(blocked)
+        if not checked or lost then return stop(lost or "focus check failed") end
+        local success, problem = pcall(installCancel)
+        if not success or problem then
+            stop(success and problem or "cancel setup error")
+            return report("B test skipped. Close normally.", true)
+        end
+        report("B cancel ready. Tap B once.", true)
     end)
-    if active then report("Hold B for one second. Do not confirm.", true) end
 end
 
 probe:RegisterEvent("PLAYER_LOGIN")
+probe:RegisterEvent("PLAYER_REGEN_ENABLED")
 probe:RegisterEvent("PLAYER_REGEN_DISABLED")
 probe:RegisterEvent("PLAYER_LEAVING_WORLD")
 probe:RegisterEvent("PLAYER_LOGOUT")
 probe:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_ENABLED" then return releaseCancel() end
     if event == "PLAYER_LOGIN" then
         return report(version .. " loaded.")
     end
