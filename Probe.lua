@@ -1,7 +1,7 @@
 local addonName = ...
 local version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "unknown"
 
--- Out-of-combat test of per-event propagation. A can request only the verified sit emote. B cancels.
+-- Out-of-combat route test. EUI owns the action data and execution.
 local listener = CreateFrame("Frame", nil, UIParent)
 listener:Hide()
 listener:SetSize(1, 1)
@@ -32,44 +32,13 @@ end
 -- Internal Quickdraw view methods, verified against the installed module.
 -- SetSelection paints the preview. Secure confirmation still uses the cursor.
 local view, target, targetPalette, targetCell
-local checkAfter
 local trialSeconds = 20
-
--- Read only the live menu's prepared action. Never log action values or
--- macro bodies. A match does not mean the secure cursor will pick this slot.
-local function checkAction(index)
-    local palette = view:GetPaletteIndex()
-    local button = _G["EUIQuickdrawButton" .. palette]
-    if not button or button:GetAttribute("eqdPalette") ~= palette
-        or button:GetAttribute("eqdMode") ~= "ANGULAR"
-        or button:GetAttribute("eqdShown") ~= view:ShownCount()
-        or not button:GetAttribute("eqdLatched") then
-        return "Menu state mismatch"
-    end
-    if button:GetAttribute("eqdPal" .. index) or button:GetAttribute("eqdCycN" .. index) then
-        return "Nested or cycling slot"
-    end
-    local module = EllesmereUI._ModuleNS.EllesmereUIQuickdraw
-    local slot = view:CellSlot(index)
-    if not slot then return "Missing slot" end
-    local kind, key, value = module.ResolveAction(slot, view:P())
-    if not kind or not key or value == nil then return "No prepared secure action" end
-    if kind ~= button:GetAttribute("eqdT" .. index)
-        or key ~= button:GetAttribute("eqdK" .. index)
-        or value ~= button:GetAttribute("eqdV" .. index) then
-        return "Action mismatch"
-    end
-    local sit = type(slot) == "table" and slot.kind == "emote"
-        and kind == "macro" and key == "macrotext"
-        and type(value) == "string" and value:lower() == "/sit"
-    return "Matched menu " .. palette .. " (" .. kind .. ")", sit
-end
 
 local function restorePointer()
     if target and view and menu:IsVisible() and view:GetSelection() == target then
         view:AdvanceArc()
     end
-    target, targetPalette, targetCell, checkAfter = nil, nil, nil, nil
+    target, targetPalette, targetCell = nil, nil, nil
 end
 
 local function beginPreview()
@@ -122,15 +91,10 @@ local function preview(stick)
     if target ~= nextSlot then
         targetPalette, targetCell = view:GetPaletteIndex(), view:CellSlot(nextSlot)
         report("Native preview slot " .. nextSlot)
-        checkAfter = GetTime() + 0.5
     end
     target = nextSlot
     if view:GetSelection() ~= target then
         view:SetSelection(target)
-    elseif checkAfter and GetTime() >= checkAfter then
-        checkAfter = nil
-        local ok, result = pcall(checkAction, target)
-        report("Slot " .. target .. " check: " .. (ok and result or "API unavailable"))
     end
 end
 
@@ -146,13 +110,10 @@ local function bindings(phase)
     report(table.concat(parts, " "))
 end
 
--- Only the physical release can request a fixed /sit. Never copy user macro text.
-local confirm = CreateFrame("Button", "MelotechEUIQuickdrawSit", UIParent, "SecureActionButtonTemplate")
-confirm:RegisterForClicks("AnyDown", "AnyUp")
+-- No action attributes. Observe the live Select route without executing it.
+local confirm = CreateFrame("Button", "MelotechEUIQuickdrawCheck", UIParent)
+confirm:RegisterForClicks("AnyDown")
 confirm:EnableMouse(false)
-confirm:SetAttribute("useOnKeyDown", false)
-confirm:SetAttribute("macrotext", "/sit")
-local pressedCell, pressedSlot, attempted
 local observedButton, owner, pending
 local function releaseBindings()
     if not pending or InCombatLockdown() then return end
@@ -162,18 +123,42 @@ local function releaseBindings()
     pending = false
 end
 
-local function installBindings()
+-- EUI_RADIAL<n> is the opener. Quickdraw installs its other two commands
+-- only for the latched menu. Resolve them after OnShow, every opening.
+local function resolveRoutes()
     local index = view:GetPaletteIndex()
     local name = "EUIQuickdrawButton" .. index
     local button = _G[name]
-    local route = "CLICK " .. name .. ":MiddleButton"
     if not button or button:GetAttribute("eqdPalette") ~= index
         or not button:GetAttribute("eqdLatched")
-        or GetBindingAction("ESCAPE", true) ~= route then
-        return "No verified Quickdraw cancel route"
-    end
+        or button:GetAttribute("eqdMode") ~= "ANGULAR" then return end
+
+    local selectKey = button:GetAttribute("eqdConfirm")
+    local cancelKey = button:GetAttribute("eqdCancelKey")
+    if not cancelKey or cancelKey == "" then cancelKey = "ESCAPE" end
+    if not selectKey or selectKey == "" or selectKey == cancelKey then return end
+    local selectRoute = GetBindingAction(selectKey, true)
+    local cancelRoute = GetBindingAction(cancelKey, true)
+    -- Fail closed if another addon took a key or the EUI contract changed.
+    local ns = EllesmereUI and EllesmereUI._ModuleNS and EllesmereUI._ModuleNS.EllesmereUIQuickdraw
+    local api = ns and ns._qdInternals
+    if not api or not api.CONFIRM_BUTTON or not api.CANCEL_BUTTON
+        or api.CANCEL_BUTTON == api.CONFIRM_BUTTON then return end
+    local prefix = "CLICK " .. name .. ":"
+    if selectRoute ~= prefix .. api.CONFIRM_BUTTON or cancelRoute ~= prefix .. api.CANCEL_BUTTON
+        or GetBindingAction("ESCAPE", true) ~= cancelRoute then return end
+    return button, name, api.CANCEL_BUTTON, selectRoute, cancelRoute, selectKey, cancelKey
+end
+
+local function installBindings()
+    local button, name, cancelClick, selectRoute, route, selectKey, cancelKey = resolveRoutes()
+    if not button then return "Unverified EUI bindings" end
     observedButton = button
-    if GetBindingAction("PAD2", true) ~= "" then return "B already bound" end
+    local opener = read(GetBindingKey, "EUI_RADIAL" .. view:GetPaletteIndex())
+    report("Menu key=" .. opener .. " Select " .. selectKey .. "=" .. selectRoute ..
+        " Cancel " .. cancelKey .. "=" .. route)
+    local b = GetBindingAction("PAD2", true)
+    if b ~= "" and b ~= route then return "B already bound" end
     if GetBindingAction("PAD1", true) ~= "" then return "A already bound" end
     if not owner then
         owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
@@ -184,10 +169,10 @@ local function installBindings()
     end
     pending = true
     RegisterStateDriver(owner, "combat", "[combat] yes; no")
-    SetOverrideBindingClick(owner, false, "PAD2", name, "MiddleButton")
+    if b == "" then SetOverrideBindingClick(owner, false, "PAD2", name, cancelClick) end
     if GetBindingAction("PAD2", true) ~= route then return "B route unavailable" end
-    SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawSit", "LeftButton")
-    if GetBindingAction("PAD1", true) ~= "CLICK MelotechEUIQuickdrawSit:LeftButton" then
+    SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawCheck", "LeftButton")
+    if GetBindingAction("PAD1", true) ~= "CLICK MelotechEUIQuickdrawCheck:LeftButton" then
         return "A route unavailable"
     end
     bindings("Open")
@@ -196,13 +181,12 @@ end
 local function stop(reason)
     if not active then return end
     active = false
-    pressedCell, pressedSlot, attempted = nil, nil, nil
     local cleared = pcall(releaseBindings)
     listener:Hide()
     local button = observedButton
     observedButton = nil
     local restored = pcall(restorePointer)
-    view, target, targetPalette, targetCell, checkAfter = nil, nil, nil, nil, nil
+    view, target, targetPalette, targetCell = nil, nil, nil, nil
     probe:SetScript("OnUpdate", nil)
     if not InCombatLockdown() then
         if not cleared then report("Cancel cleanup failed.", true) end
@@ -331,7 +315,7 @@ local function start()
             stop(success and problem or "cancel setup error")
             return report("Button test skipped. Close normally.", true)
         end
-        report("A requests /sit and closes. B cancels.", true)
+        report("A compares targets only. B cancels.", true)
     end)
 end
 
@@ -379,54 +363,31 @@ local function dryCheck()
     local slot = aimedSlot(right)
     if not slot then return "No direction" end
     if slot ~= target or slot ~= view:GetSelection() then return "Aim and highlight differ" end
-    local mode = right.len < 0.35 and " (centered)" or ""
-    local result, sit = checkAction(slot)
-    local same = targetPalette == view:GetPaletteIndex() and targetCell == view:CellSlot(slot)
-    return "Slot " .. slot .. " - " .. result .. mode, sit and same
+    if targetPalette ~= view:GetPaletteIndex() or targetCell ~= view:CellSlot(slot) then
+        return "Menu changed"
+    end
+    local button, _, _, selectRoute = resolveRoutes()
+    if not button or button ~= observedButton then return "Route changed" end
+    -- Mirror only the unmoved test from the installed EUI release snippet.
+    -- Never write EUI's cursor origin, default, bindings or secure attributes.
+    local gx, gy = tonumber(button:GetAttribute("eqdGX")), tonumber(button:GetAttribute("eqdGY"))
+    local scale = tonumber(button:GetAttribute("eqdScale")) or 1
+    local x, y = GetCursorPosition()
+    local uiScale = UIParent:GetEffectiveScale()
+    local result = "pointer moved or unknown"
+    if gx and gy and scale > 0 and math.abs(x/uiScale - gx) < scale
+        and math.abs(y/uiScale - gy) < scale then
+        local default = tonumber(button:GetAttribute("eqdDefault"))
+        result = default and ("default slot " .. default) or "no default"
+    end
+    return "Stick slot " .. slot .. " | " .. selectRoute .. " | " .. result
 end
 
-confirm:SetScript("PreClick", function(self, button, down)
-    if not active or not pending or InCombatLockdown() or button ~= "LeftButton" then return end
-    self:SetAttribute("type", nil)
-    local cell, index = pressedCell, pressedSlot
-    pressedCell, pressedSlot = nil, nil
-    local ok, result, sit = pcall(dryCheck)
+confirm:SetScript("OnClick", function()
+    if not active or not pending then return end
+    local ok, result = pcall(dryCheck)
     if not ok then return stop("A check failed") end
-    if not active then return end
-    if down then
-        if sit then pressedCell, pressedSlot = targetCell, target end
-        return
-    end
-    if not sit or not cell or cell ~= targetCell or index ~= target or attempted then
-        return report("A dry check: " .. result, true)
-    end
-    attempted = true
-    report("A requested sit. " .. result)
-    self:SetAttribute("type", "macro")
-end)
-
--- EUI's internal Close handles the latch, Escape and gates. PostClick
--- confirms dispatch only, not whether the character actually sat down.
-local function closeAfterSit()
-    if blocked() or not observedButton or view:GetPaletteIndex() ~= targetPalette
-        or observedButton ~= _G["EUIQuickdrawButton" .. targetPalette]
-        or not observedButton:GetAttribute("eqdLatched") then return false end
-    local module = EllesmereUI._ModuleNS.EllesmereUIQuickdraw
-    if type(module.Close) ~= "function" then return false end
-    report("Requesting Quickdraw close after sit")
-    module.Close()
-    return not menu:IsVisible()
-end
-
-confirm:SetScript("PostClick", function(self)
-    if InCombatLockdown() then return end
-    local dispatched = self:GetAttribute("type") == "macro"
-    self:SetAttribute("type", nil)
-    if not dispatched or not attempted or not active or not pending then return end
-    local ok, closed = pcall(closeAfterSit)
-    if not ok or not closed then
-        report("Automatic close unavailable. Use B to cancel.", true)
-    end
+    report("A check: " .. result, true)
 end)
 
 SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"

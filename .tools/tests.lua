@@ -35,14 +35,20 @@ function menu:GetChildren() return {view=view} end
 
 local stick = {len=1, x=0, y=1}
 local attrs = {eqdPalette=1, eqdMode="ANGULAR", eqdShown=3, eqdLatched=true,
-    eqdT1="spell", eqdK1="spell", eqdV1=1}
+    eqdConfirm="SHIFT-DELETE",eqdGX=100,eqdGY=100,eqdScale=1}
 local addon = "MelotechEUIQuickdraw"
 local route = "CLICK EUIQuickdrawButton1:MiddleButton"
 local bound, driver, prior, escape = nil, nil, "", route
 local aRoute, priorA = nil, ""
-local closes=0
+local selectRoute = "CLICK EUIQuickdrawButton1:RightButton"
+local x = 100
 local env = {
+    UIParent={GetEffectiveScale=function() return 1 end},
+    GetCursorPosition=function() return x,100 end,
+    GetBindingKey=function(command) assert(command=="EUI_RADIAL1") return "SHIFT-INSERT" end,
     GetBindingAction=function(key)
+        if key=="SHIFT-DELETE" or key=="F9" then return selectRoute end
+        if key=="F8" then return route end
         if key=="ESCAPE" then return escape end
         if key=="PAD1" then return aRoute or priorA end
         if key=="PAD2" then return bound or prior end
@@ -56,7 +62,7 @@ local env = {
     SetOverrideBindingClick=function(owner, priority, key, name, click)
         assert(owner==driver and not priority and not combat)
         if key=="PAD1" then
-            assert(name=="MelotechEUIQuickdrawSit" and click=="LeftButton")
+            assert(name=="MelotechEUIQuickdrawCheck" and click=="LeftButton")
             aRoute="CLICK "..name..":"..click
             return
         end
@@ -78,17 +84,8 @@ local env = {
     EUIQuickdrawFrame=menu, SlashCmdList={},
     EUIQuickdrawButton1={GetAttribute=function(_,key) return attrs[key] end},
     EllesmereUI={_ModuleNS={EllesmereUIQuickdraw={
-        Close=function()
-            closes=closes+1
-            menu:Hide()
-            menu:OnHide()
-            attrs.eqdLatched=nil
-            view.selected=nil
-        end,
-        ResolveAction=function(i)
-            if type(i)=="table" then return "macro","macrotext",i.text end
-            return "spell","spell",i
-        end}}},
+        _qdInternals={CONFIRM_BUTTON="RightButton", CANCEL_BUTTON="MiddleButton"}
+    }}},
     C_GamePad={GetDeviceMappedState=function()
         return {buttons={false,true},sticks={{len=0},stick}}
     end}
@@ -102,14 +99,8 @@ local chunk = assert(loadfile("Probe.lua"))
 setfenv(chunk, env)(addon, {})
 local listener, probe, confirm = unpack(frames)
 local function tapA()
-    confirm:PreClick("LeftButton", true)
-    assert(not confirm.type)
-    confirm:PostClick()
-    confirm:PreClick("LeftButton", false)
-    local action = confirm.type
-    confirm:PostClick()
-    assert(not confirm.type)
-    return action
+    confirm:OnClick()
+    assert(not confirm.type and not confirm.macrotext)
 end
 probe:OnEvent("PLAYER_LOGIN")
 local log = env.MelotechEUIQuickdrawDB.log
@@ -135,76 +126,28 @@ assert(bound==route)
 probe:OnUpdate(.1)
 assert(view.selected==1)
 tapA()
-assert(log[#log]:find("A dry check: Slot 1 %- Matched menu"))
+assert(log[#log]:find("Stick slot 1") and log[#log]:find("no default"))
 stick.x,stick.y=1,-.5
 tapA()
 assert(log[#log]:find("highlight differ"))
-stick.x,stick.y=0,1
-press("")
-assert(log[#log]:find("Matched menu"))
-attrs.eqdV1=2
-press("")
-assert(log[#log]:find("Action mismatch"))
-stick.x,stick.y=1,-.5
 probe:OnUpdate(.1)
 assert(view.selected==2)
 stick.x=-1
 probe:OnUpdate(.1)
 assert(view.selected==3)
-attrs.eqdT3,attrs.eqdK3,attrs.eqdV3="spell","spell",3
-stick.len,stick.x,stick.y=.12,0,.12
+stick.len=0
 probe:OnUpdate(.1)
 assert(view.selected==3)
-stick.len=0
-probe:OnUpdate(.1)
+attrs.eqdDefault=2
 tapA()
-assert(log[#log]:find("Slot 3 %- Matched menu") and log[#log]:find("centered"))
-stick.len,stick.x,stick.y=1,1,-.5
-probe:OnUpdate(.1)
-assert(view.selected==2)
-stick.len=0
-probe:OnUpdate(.1)
-assert(view.selected==2)
-assert(not tapA())
-local function prepare(kind,text)
-    cells[2]={kind=kind,text=text}
-    attrs.eqdT2,attrs.eqdK2,attrs.eqdV2="macro","macrotext",text
-    stick.len=0
-    probe:OnUpdate(.1)
-    stick.len=1
-    probe:OnUpdate(.1)
-    stick.len=0
-    probe:OnUpdate(.1)
-end
-prepare("macro","/reload")
-assert(not tapA())
-prepare("macro","/sit")
-assert(not tapA())
-prepare("emote","/sit\n/reload")
-assert(not tapA())
-prepare("emote","/sit")
-attrs.eqdV2="/reload"
-assert(not tapA())
-attrs.eqdV2="/sit"
-confirm:PreClick("LeftButton",true)
-view.selected=1
-confirm:PreClick("LeftButton",false)
-assert(not confirm.type)
-view.selected=2
-assert(closes==0 and menu.visible)
-assert(tapA()=="macro" and confirm.macrotext=="/sit")
-assert(closes==1 and not menu.visible and not attrs.eqdLatched)
-idle()
-assert(not tapA() and closes==1)
--- No close API: keep B available without allowing a second dispatch.
-local module=env.EllesmereUI._ModuleNS.EllesmereUIQuickdraw
-local close=module.Close
-module.Close=nil
-open()
-prepare("emote","/sit")
-assert(tapA()=="macro" and menu.visible and bound==route)
-assert(not tapA())
-module.Close=close
+assert(log[#log]:find("Stick slot 3") and log[#log]:find("default slot 2"))
+x=120
+tapA()
+assert(log[#log]:find("pointer moved"))
+x=100
+attrs.eqdDefault=nil
+attrs.eqdConfirm="F9"
+attrs.eqdCancelKey="F8"
 menu:Hide()
 menu:OnHide()
 idle()
@@ -216,6 +159,18 @@ assert(log[#log]:find("No direction"))
 menu:Hide()
 menu:OnHide()
 idle()
+assert(table.concat(log," "):find("Cancel F8="))
+attrs.eqdConfirm="F10"
+press("")
+menu:Show()
+menu:OnShow()
+idle()
+attrs.eqdConfirm="F9"
+attrs.eqdCancelKey="F11"
+press("")
+menu:OnShow()
+idle()
+attrs.eqdCancelKey=nil
 priorA="JUMP"
 press("")
 menu:Show()

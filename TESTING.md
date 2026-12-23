@@ -10,7 +10,8 @@
 - 23 Dec 2026, bfe237b. A matched all three slots while aiming. After timeout A jumped. In a fresh trial centered A reported no direction and B canceled cleanly.
 - 23 Dec 2026, b5a562a. Centered A matched retained slots 1 and 2. A on a new opening reported no direction. Both B exits restored bindings and cleared the latch.
 - 23 Dec 2026, 8090d1a. Centered A on slot 3 sat the character down. B canceled and restored bindings. No visible Lua errors on the repeat test.
-- Pending on 0.4.1: verify automatic closure after sit, camera and binding restoration, and immediate reopening. No live user macros are enabled.
+- 23 Dec 2026, 5fb9c11. Sit and automatic close worked with restored bindings. This was an isolated action test, not native Quickdraw confirmation.
+- Pending on 0.5.0: verify live Select and Cancel routes and compare stick selection to the pointer default without executing an action.
 
 ## Record each client run
 

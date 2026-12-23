@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- Remove the action-specific test, local action resolution and forced close. Observe Quickdraw's active menu and Select command, and delegate B to the verified Cancel route. A compares targets without executing anything.
+
 ## 0.4.1
 
 - Ask Quickdraw to close via its own internal close routine after dispatching the verified sit emote. Keep the menu open for dry checks and B available if automatic closure is unsupported.
