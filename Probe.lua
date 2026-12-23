@@ -1,0 +1,398 @@
+-- Out-of-combat test of per-event propagation. No CVar or binding changes.
+local listener = CreateFrame("Frame", nil, UIParent)
+listener:Hide()
+listener:SetSize(1, 1)
+listener:SetPoint("CENTER")
+local counts
+local probe = CreateFrame("Frame")
+local leftPeak, speedPeak, deadline
+local menu, enabled, active
+local elapsed, samples, peak
+
+-- Only store probe summaries. WoW saves the table on reload or logout.
+local function report(message, announce)
+    if type(MelotechEUIQuickdrawDB) ~= "table" then MelotechEUIQuickdrawDB = {} end
+    local db = MelotechEUIQuickdrawDB
+    if type(db.log) ~= "table" then db.log = {} end
+    local log = db.log
+    log[#log + 1] = date("%Y-%m-%d %H:%M:%S") .. " " .. message
+    if #log > 100 then table.remove(log, 1) end
+    if announce then print("|cff66ccffMelotech Quickdraw|r " .. message) end
+end
+
+local function read(fn, ...)
+    if type(fn) ~= "function" then return "n/a" end
+    local ok, value = pcall(fn, ...)
+    return ok and tostring(value) or "unknown"
+end
+
+
+
+-- Internal Quickdraw view methods, verified against the installed module.
+-- SetSelection paints the preview. Secure confirmation still uses the cursor.
+local view, target
+local checkAfter
+local trialSeconds = 20
+
+-- Read only the live menu's prepared action. Never log action values or
+-- macro bodies. A match does not mean the secure cursor will pick this slot.
+local function checkAction(index)
+    local palette = view:GetPaletteIndex()
+    local button = _G["EUIQuickdrawButton" .. palette]
+    if not button or button:GetAttribute("eqdPalette") ~= palette
+        or button:GetAttribute("eqdMode") ~= "ANGULAR"
+        or button:GetAttribute("eqdShown") ~= view:ShownCount()
+        or not button:GetAttribute("eqdLatched") then
+        return "Menu state mismatch"
+    end
+    if button:GetAttribute("eqdPal" .. index) or button:GetAttribute("eqdCycN" .. index) then
+        return "Nested or cycling slot"
+    end
+    local module = EllesmereUI._ModuleNS.EllesmereUIQuickdraw
+    local slot = view:CellSlot(index)
+    if not slot then return "Missing slot" end
+    local kind, key, value = module.ResolveAction(slot, view:P())
+    if not kind or not key or value == nil then return "No prepared secure action" end
+    if kind ~= button:GetAttribute("eqdT" .. index)
+        or key ~= button:GetAttribute("eqdK" .. index)
+        or value ~= button:GetAttribute("eqdV" .. index) then
+        return "Action mismatch"
+    end
+    return "Matched menu " .. palette .. " (" .. kind .. ")"
+end
+
+local function restorePointer()
+    if target and view and menu:IsVisible() and view:GetSelection() == target then
+        view:AdvanceArc()
+    end
+    target = nil
+end
+
+local function beginPreview()
+    for _, child in ipairs({menu:GetChildren()}) do
+        local v = child.view
+        if type(v) == "table" and v.frame == menu and v.GetSlotWidget and v.ArcGeom and v.SetSelection
+            and v.GetSelection and v.AdvanceArc then
+            local mode = v:LayoutMode()
+            report("Layout " .. mode .. " slots=" .. v:ShownCount())
+            if mode == "ARC" and v:ShownCount() > 0 then view = v end
+            return
+        end
+    end
+end
+
+local function aimedSlot(stick)
+    local nextSlot
+    if stick.len >= (target and 0.25 or 0.35) then
+        local n = view:ShownCount()
+        local step, start, full = view:ArcGeom(n)
+        local angle = math.atan2(stick.x, stick.y)
+        local index = 1
+        if n > 1 and step > 0 then
+            local offset = (angle - start + step / 2) % (2 * math.pi)
+            index = math.floor(offset / step) + 1
+            if full and index > n then index = 1 end
+        end
+        local widget = index <= n and view:GetSlotWidget(index)
+        if widget and widget:IsVisible() then nextSlot = index end
+    end
+    return nextSlot
+end
+
+local function preview(stick)
+    local nextSlot = aimedSlot(stick)
+    if not nextSlot then
+        restorePointer()
+        return
+    end
+    if target ~= nextSlot then
+        report("Native preview slot " .. nextSlot)
+        checkAfter = GetTime() + 0.5
+    end
+    target = nextSlot
+    if view:GetSelection() ~= target then
+        view:SetSelection(target)
+    elseif checkAfter and GetTime() >= checkAfter then
+        checkAfter = nil
+        local ok, result = pcall(checkAction, target)
+        report("Slot " .. target .. " check: " .. (ok and result or "API unavailable"))
+    end
+end
+
+-- Observe the effective bindings without installing any overrides.
+local function bindings(phase)
+    local parts = {phase}
+    for _, key in ipairs({"PAD1", "PAD2", "ESCAPE"}) do
+        local command = read(GetBindingAction, key, true)
+        if command == "" then command = "unbound" end
+        if command:match("^MACRO ") then command = "macro" end
+        parts[#parts + 1] = key .. "=" .. command
+    end
+    report(table.concat(parts, " "))
+end
+
+local observedButton, sawPress, mapped
+-- Separate frame so stick propagation changes never swallow button presses.
+local buttonProbe = CreateFrame("Frame", nil, UIParent)
+buttonProbe:Hide()
+buttonProbe:SetSize(1, 1)
+buttonProbe:SetPoint("CENTER")
+local function inspectOpen()
+    bindings("Open")
+    local button = _G["EUIQuickdrawButton" .. view:GetPaletteIndex()]
+    if button then
+        observedButton = button
+        report("Quickdraw select=" .. tostring(button:GetAttribute("eqdConfirm"))
+            .. " cancel=" .. tostring(button:GetAttribute("eqdCancelKey")))
+    end
+end
+
+local function stop(reason)
+    if not active then return end
+    active = false
+    buttonProbe:Hide()
+    listener:Hide()
+    local button = observedButton
+    observedButton = nil
+    local restored = pcall(restorePointer)
+    view, target = nil, nil
+    probe:SetScript("OnUpdate", nil)
+    if not InCombatLockdown() then
+        pcall(buttonProbe.EnableGamePadButton, buttonProbe, false)
+        pcall(listener.EnableGamePadStick, listener, false)
+    end
+    if not restored then report("Pointer restore failed.") end
+    local summary = {}
+    for name, count in pairs(counts) do summary[#summary+1] = name .. "=" .. count end
+    report("Released (" .. reason .. "). " .. table.concat(summary, " "))
+    if reason == "hidden" then
+        C_Timer.After(0, function()
+            if not active and not menu:IsVisible() then
+                bindings("Closed")
+                if button then
+                    report("Quickdraw result=" .. read(button.GetAttribute, button, "eqdWhy")
+                        .. " slot=" .. read(button.GetAttribute, button, "eqdIdx")
+                        .. " latched=" .. read(button.GetAttribute, button, "eqdLatched"))
+                end
+            end
+        end)
+    end
+    report(string.format("Left peak %.2f. Speed during left input %s", leftPeak,
+        speedPeak and string.format("%.2f", speedPeak) or "unavailable"))
+
+    report(string.format("Samples %d. Right peak %.2f.", samples, peak))
+end
+
+local function visible(frame)
+    return frame and frame:IsVisible()
+end
+
+local function blocked()
+    if not visible(menu) then return "hidden" end
+    if InCombatLockdown() then return "combat" end
+    if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return "typing" end
+    if visible(GameMenuFrame) or visible(SettingsPanel) or visible(WorldMapFrame)
+        or visible(ContainerFrameCombinedBags) or visible(ContainerFrame1)
+        or visible(CharacterFrame) or visible(SpellBookFrame)
+        or visible(PlayerSpellsFrame) or visible(MerchantFrame)
+        or visible(GossipFrame) or visible(QuestFrame)
+        or (StaticPopup_AnyVisible and StaticPopup_AnyVisible()) then
+        return "other window"
+    end
+end
+
+local function sample()
+    local state = C_GamePad.GetDeviceMappedState()
+    if not state or not state.sticks then return false end
+    if state.buttons then
+        local base = state.buttons[0] == nil and 1 or 0
+        for index, down in pairs(state.buttons) do
+            if (down == true or down == 1) and not mapped[index] then
+                mapped[index] = true
+                report("Mapped index " .. index .. " binding=" ..
+                    read(C_GamePad.ButtonIndexToBinding, index - base))
+            end
+        end
+    end
+    local right = state.sticks[2]
+    if not right then return false end
+    peak = math.max(peak, right.len)
+    preview(right)
+    local left = state.sticks[1]
+    if left then
+        leftPeak = math.max(leftPeak, left.len)
+        if left.len > 0.35 and GetUnitSpeed then
+            local ok, speed = pcall(GetUnitSpeed, "player")
+            if ok and type(speed) == "number" and not (issecretvalue and issecretvalue(speed)) then
+                speedPeak = math.max(speedPeak or 0, speed)
+            end
+        end
+    end
+    samples = samples + 1
+    return true
+end
+
+local function update(_, dt)
+    if GetTime() >= deadline then return stop("timeout") end
+    local okFocus, reason = pcall(blocked)
+    if not okFocus then return stop("focus check failed") end
+    if reason then return stop(reason) end
+
+    elapsed = elapsed + dt
+    if elapsed < 0.05 then return end
+    elapsed = 0
+    local ok, result = pcall(sample)
+    if not ok then return stop("read failed") end
+    if not result then stop("no mapped state") end
+end
+
+
+local function onStick(self, stick)
+    if not active then return end
+    if InCombatLockdown() then return stop("combat") end
+    local pass = stick ~= "Right" and stick ~= "Camera" and stick ~= "Look"
+    if not pcall(self.SetPropagateKeyboardInput, self, pass) then
+        return stop("propagation unavailable")
+    end
+    counts[stick] = (counts[stick] or 0) + 1
+end
+
+local function watchButton()
+    buttonProbe:SetPropagateKeyboardInput(true)
+    buttonProbe:SetScript("OnGamePadButtonDown", function(_, key)
+        if not active or sawPress then return end
+        local ok, reason = pcall(blocked)
+        if not ok or reason then return stop(reason or "focus check failed") end
+        sawPress = true
+        report("First button down=" .. tostring(key) ..
+            " index=" .. read(C_GamePad.ButtonBindingToIndex, key))
+    end)
+    buttonProbe:EnableGamePadButton(true)
+    buttonProbe:Show()
+end
+
+local function acquire()
+    listener:SetPropagateKeyboardInput(true)
+    listener:SetScript("OnGamePadStick", onStick)
+    listener:EnableGamePadStick(true)
+    listener:Show()
+end
+
+local function start()
+    if not enabled or active then return end
+    enabled = false
+    report("Quickdraw opened for trial.")
+    local ok, reason = pcall(blocked)
+    if not ok then return report("Skipped (focus check failed).") end
+    if reason then return report("Skipped (" .. reason .. ").") end
+
+
+    if not pcall(beginPreview) or not view then
+        return report("No supported Quickdraw arc found.", true)
+    end
+    sawPress, mapped = false, {}
+    counts = {}
+    elapsed, samples, peak = 0, 0, 0
+    leftPeak, speedPeak, deadline = 0, nil, GetTime() + trialSeconds
+    active = true
+    probe:SetScript("OnUpdate", update)
+    local trial = deadline
+    C_Timer.After(trialSeconds, function()
+        if active and deadline == trial then stop("timeout") end
+    end)
+
+    if not pcall(acquire) then return stop("listener unavailable") end
+    if not pcall(watchButton) then report("Button event unavailable") end
+    C_Timer.After(0, function()
+        if active and deadline == trial and menu:IsVisible() then pcall(inspectOpen) end
+    end)
+    if active then report("Hold B for one second. Do not confirm.", true) end
+end
+
+probe:RegisterEvent("PLAYER_LOGIN")
+probe:RegisterEvent("PLAYER_REGEN_DISABLED")
+probe:RegisterEvent("PLAYER_LEAVING_WORLD")
+probe:RegisterEvent("PLAYER_LOGOUT")
+probe:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGIN" then
+        return report("0.2.6 loaded.")
+    end
+    if enabled then report("Disarmed before opening. " .. event) end
+    enabled = false
+    stop(event)
+end)
+
+local function locateMenu()
+    local registry = EllesmereUI and EllesmereUI._ModuleNS
+    local module = registry and registry.EllesmereUIQuickdraw
+    local internals = module and module._qdInternals
+    local live = internals and internals.liveFrame
+    local loaded = C_AddOns and C_AddOns.IsAddOnLoaded
+    report("0.2.6 core=" .. read(loaded, "EllesmereUI")
+        .. " quickdraw=" .. read(loaded, "EllesmereUIQuickdraw")
+        .. " blocked=" .. tostring(not not EUI_CLIENT_BLOCKED)
+        .. " button=" .. type(_G.EUIQuickdrawButton1)
+        .. " global=" .. type(_G.EUIQuickdrawFrame)
+        .. " registered=" .. type(live))
+    if _G.EUIQuickdrawFrame then return _G.EUIQuickdrawFrame end
+    if live and live.GetName and live:GetName() == "EUIQuickdrawFrame" then return live end
+end
+
+
+-- A second /meqd press only checks the current aim. No secure clicks or bindings.
+local function dryCheck()
+    local reason = blocked()
+    if reason or GetTime() >= deadline then
+        stop(reason or "timeout")
+        return "Inactive"
+    end
+    local state = C_GamePad.GetDeviceMappedState()
+    local right = state and state.sticks and state.sticks[2]
+    if not right then return "No stick data" end
+    local slot = aimedSlot(right)
+    if not slot then return "No direction" end
+    if slot ~= target or slot ~= view:GetSelection() then return "Aim and highlight differ" end
+    return "Slot " .. slot .. " - " .. checkAction(slot)
+end
+
+SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"
+SlashCmdList.MELOTECHEUIQUICKDRAW = function()
+    report("0.2.6 /meqd received.")
+    if active then
+        local ok, result = pcall(dryCheck)
+        if not ok then return stop("dry check failed") end
+        return report("Dry check: " .. result, true)
+    end
+    if enabled then
+        enabled = false
+        stop("disabled")
+        return report("Probe off.", true)
+    end
+    if not C_GamePad or not C_GamePad.GetDeviceMappedState then
+        return report("Mapped gamepad API unavailable.", true)
+    end
+    if not menu then
+        menu = locateMenu()
+        if not menu then
+            C_Timer.After(5, function() if not menu then locateMenu() end end)
+            return report("Quickdraw unavailable. Diagnostics only.", true)
+        end
+        menu:HookScript("OnShow", start)
+        menu:HookScript("OnHide", function() stop("hidden") end)
+    end
+    bindings("Before")
+    report("Cancel test armed. Open Quickdraw within 60 seconds.", true)
+    local arm = {}
+    enabled = arm
+    C_Timer.After(60, function()
+        if enabled == arm then
+            enabled = false
+            report("Arm expired without Quickdraw opening.", true)
+        end
+    end)
+end
+
+
+
+
+

@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Melotech: EUI Quickdraw Gamepad Support
+## IconTexture: Interface\AddOns\MelotechEUIQuickdraw\MelotechSmall.tga
+## Version: 0.2.6
+## SavedVariables: MelotechEUIQuickdrawDB
+## Notes: Type /meqd to run the current diagnostic.
+## OptionalDeps: EllesmereUIQuickdraw
+
+Probe.lua
