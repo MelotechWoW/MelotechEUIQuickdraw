@@ -331,7 +331,7 @@ local function start()
             stop(success and problem or "cancel setup error")
             return report("Button test skipped. Close normally.", true)
         end
-        report("Sit test ready. A only runs /sit. B cancels.", true)
+        report("A requests /sit and closes. B cancels.", true)
     end)
 end
 
@@ -405,8 +405,28 @@ confirm:SetScript("PreClick", function(self, button, down)
     self:SetAttribute("type", "macro")
 end)
 
+-- EUI's internal Close handles the latch, Escape and gates. PostClick
+-- confirms dispatch only, not whether the character actually sat down.
+local function closeAfterSit()
+    if blocked() or not observedButton or view:GetPaletteIndex() ~= targetPalette
+        or observedButton ~= _G["EUIQuickdrawButton" .. targetPalette]
+        or not observedButton:GetAttribute("eqdLatched") then return false end
+    local module = EllesmereUI._ModuleNS.EllesmereUIQuickdraw
+    if type(module.Close) ~= "function" then return false end
+    report("Requesting Quickdraw close after sit")
+    module.Close()
+    return not menu:IsVisible()
+end
+
 confirm:SetScript("PostClick", function(self)
-    if not InCombatLockdown() then self:SetAttribute("type", nil) end
+    if InCombatLockdown() then return end
+    local dispatched = self:GetAttribute("type") == "macro"
+    self:SetAttribute("type", nil)
+    if not dispatched or not attempted or not active or not pending then return end
+    local ok, closed = pcall(closeAfterSit)
+    if not ok or not closed then
+        report("Automatic close unavailable. Use B to cancel.", true)
+    end
 end)
 
 SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"

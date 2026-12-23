@@ -13,6 +13,7 @@ local function frame()
     function f:IsVisible() return self.visible end
     function f:EnableGamePadStick(on) self.sticks = on end
     function f:SetAttribute(key,value) self[key]=value end
+    function f:GetAttribute(key) return self[key] end
     function f:SetPropagateKeyboardInput(on) self.pass = on end
     return f
 end
@@ -39,6 +40,7 @@ local addon = "MelotechEUIQuickdraw"
 local route = "CLICK EUIQuickdrawButton1:MiddleButton"
 local bound, driver, prior, escape = nil, nil, "", route
 local aRoute, priorA = nil, ""
+local closes=0
 local env = {
     GetBindingAction=function(key)
         if key=="ESCAPE" then return escape end
@@ -76,6 +78,13 @@ local env = {
     EUIQuickdrawFrame=menu, SlashCmdList={},
     EUIQuickdrawButton1={GetAttribute=function(_,key) return attrs[key] end},
     EllesmereUI={_ModuleNS={EllesmereUIQuickdraw={
+        Close=function()
+            closes=closes+1
+            menu:Hide()
+            menu:OnHide()
+            attrs.eqdLatched=nil
+            view.selected=nil
+        end,
         ResolveAction=function(i)
             if type(i)=="table" then return "macro","macrotext",i.text end
             return "spell","spell",i
@@ -110,6 +119,7 @@ local function idle()
     assert(not probe.OnUpdate and not listener.visible and not bound and not aRoute)
 end
 local function open()
+    attrs.eqdLatched=true
     press("")
     menu:Show()
     menu:OnShow()
@@ -181,8 +191,20 @@ view.selected=1
 confirm:PreClick("LeftButton",false)
 assert(not confirm.type)
 view.selected=2
+assert(closes==0 and menu.visible)
 assert(tapA()=="macro" and confirm.macrotext=="/sit")
+assert(closes==1 and not menu.visible and not attrs.eqdLatched)
+idle()
+assert(not tapA() and closes==1)
+-- No close API: keep B available without allowing a second dispatch.
+local module=env.EllesmereUI._ModuleNS.EllesmereUIQuickdraw
+local close=module.Close
+module.Close=nil
+open()
+prepare("emote","/sit")
+assert(tapA()=="macro" and menu.visible and bound==route)
 assert(not tapA())
+module.Close=close
 menu:Hide()
 menu:OnHide()
 idle()

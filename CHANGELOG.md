@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Ask Quickdraw to close via its own internal close routine after dispatching the verified sit emote. Keep the menu open for dry checks and B available if automatic closure is unsupported.
+
 ## 0.4.0
 
 - Test a single out-of-combat /sit request through a dedicated secure button when both A edges agree on Quickdraw's sit emote. Other actions remain dry checks. B closes the menu.

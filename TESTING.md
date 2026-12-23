@@ -9,7 +9,8 @@
 
 - 23 Dec 2026, bfe237b. A matched all three slots while aiming. After timeout A jumped. In a fresh trial centered A reported no direction and B canceled cleanly.
 - 23 Dec 2026, b5a562a. Centered A matched retained slots 1 and 2. A on a new opening reported no direction. Both B exits restored bindings and cleared the latch.
-- Pending on 0.4.0: verify a single sit while standing still, followed by B cancellation. No live user macros are enabled.
+- 23 Dec 2026, 8090d1a. Centered A on slot 3 sat the character down. B canceled and restored bindings. No visible Lua errors on the repeat test.
+- Pending on 0.4.1: verify automatic closure after sit, camera and binding restoration, and immediate reopening. No live user macros are enabled.
 
 ## Record each client run
 
