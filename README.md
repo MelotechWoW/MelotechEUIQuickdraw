@@ -4,7 +4,7 @@ An experimental controller extension for EllesmereUI Quickdraw on WoW Forever (i
 
 **Experimental live confirmation.** A delegates the selected slot to Quickdraw's secure Select button. Any configured action in that slot can execute. B follows Quickdraw's Cancel route. For a stationary pointer and a menu without a configured default, the addon temporarily supplies the slot via EUI's internal eqdDefault attribute during the click. It does not edit profiles. This private interface can change on EUI updates.
 
-With controller support enabled, a one-time diagnostic checks for numeric right-stick coordinates in secure code on combat entry. It logs only availability after combat. It does not enable combat selection.
+In combat, the addon only logs whether Quickdraw exposes its native Select and Cancel routes for a toggled ARC menu and how it closes. Use Quickdraw’s normal controls.
 
 ## Try the current diagnostic
 

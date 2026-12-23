@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+
+- Replace the secure stick diagnostic with read-only verification of native ARC bindings and close results in combat.
+
 ## 0.6.1
 
 - Check secure right-stick availability once on combat entry while opted in. Combat controls remain disabled.

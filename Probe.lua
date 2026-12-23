@@ -41,14 +41,14 @@ local function restorePointer()
     target, targetPalette, targetCell = nil, nil, nil
 end
 
-local function beginPreview()
+local function findArc()
     for _, child in ipairs({menu:GetChildren()}) do
         local v = child.view
         if type(v) == "table" and v.frame == menu and v.GetSlotWidget and v.ArcGeom and v.SetSelection
             and v.GetSelection and v.AdvanceArc then
             local mode = v:LayoutMode()
             report("Layout " .. mode .. " slots=" .. v:ShownCount())
-            if mode == "ARC" and v:ShownCount() > 0 then view = v end
+            if mode == "ARC" and v:ShownCount() > 0 then return v end
             return
         end
     end
@@ -143,8 +143,8 @@ end
 
 -- EUI_RADIAL<n> is the opener. Quickdraw installs its other two commands
 -- only for the latched menu. Resolve them after OnShow, every opening.
-local function resolveRoutes()
-    local index = view:GetPaletteIndex()
+local function resolveRoutes(arc)
+    local index = (arc or view):GetPaletteIndex()
     local name = "EUIQuickdrawButton" .. index
     local button = _G[name]
     if not button or button:GetAttribute("eqdPalette") ~= index
@@ -304,16 +304,49 @@ local function acquire()
     listener:Show()
 end
 
+-- Observe only. EUI installs latched routes after OnShow in its secure click.
+local combatOpening
+local function inspectCombat(token)
+    if token ~= combatOpening or not enabled or not InCombatLockdown() or not visible(menu) then return end
+    local arc = findArc()
+    if not arc then return report("Combat: no supported arc.") end
+    local button, _, _, selectRoute, cancelRoute = resolveRoutes(arc)
+    if not button then return report("Combat: native routes unverified.") end
+    token.button = button
+    report("Combat Select=" .. selectRoute .. " Cancel=" .. cancelRoute)
+end
+
+local function closed()
+    local token = combatOpening
+    combatOpening = nil
+    stop("hidden")
+    if token and token.button and enabled then
+        local button = token.button
+        report("Combat close reason=" .. read(button.GetAttribute, button, "eqdWhy")
+            .. " slot=" .. read(button.GetAttribute, button, "eqdIdx"))
+    end
+end
+
 local function start()
     if not enabled or active then return end
+    if InCombatLockdown() then
+        local token = {}
+        combatOpening = token
+        C_Timer.After(0, function()
+            if not pcall(inspectCombat, token) then report("Combat route check failed.") end
+        end)
+        return
+    end
     report("Quickdraw opened for trial.")
     local ok, reason = pcall(blocked)
     if not ok then return report("Skipped (focus check failed).") end
     if reason then return report("Skipped (" .. reason .. ").") end
 
-    if not pcall(beginPreview) or not view then
+    local found, arc = pcall(findArc)
+    if not found or not arc then
         return report("No supported Quickdraw arc found.", true)
     end
+    view = arc
     counts = {}
     elapsed, samples, peak = 0, 0, 0
     leftPeak, speedPeak, deadline = 0, nil, GetTime() + trialSeconds
@@ -359,7 +392,7 @@ local function locateMenu()
     if live and live.GetName and live:GetName() == "EUIQuickdrawFrame" then return live end
 end
 
--- A second /meqd press only checks the current aim. No secure clicks or bindings.
+-- Validate the highlighted slot before forwarding a hardware click.
 local function dryCheck()
     local reason = blocked()
     if reason or GetTime() >= deadline then
@@ -438,49 +471,17 @@ local function attach()
     menu = locateMenu()
     if not menu then return false end
     menu:HookScript("OnShow", start)
-    menu:HookScript("OnHide", function() stop("hidden") end)
+    menu:HookScript("OnHide", closed)
     return true
-end
-
--- One diagnostic sample per reload. No bindings, action attributes or EUI writes.
-local reader, watching
-local function watchCombat()
-    if reader or InCombatLockdown() then return end
-    reader = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
-    reader:SetAttribute("_onstate-meqdread", [[
-        if newstate ~= "yes" or self:GetAttribute("result") then return end
-        self:SetAttribute("result", "API unavailable")
-        if not GetGamePadState then return end
-        self:SetAttribute("result", "read attempted")
-        local state = GetGamePadState()
-        local stick = state and state.sticks and state.sticks[2]
-        if not stick then
-            self:SetAttribute("result", "no right stick")
-        elseif type(stick.x) == "number" and type(stick.y) == "number" then
-            self:SetAttribute("result", "coordinates available")
-        else
-            self:SetAttribute("result", "missing coordinates")
-        end
-    ]])
-    RegisterStateDriver(reader, "meqdread", "[combat] yes; no")
-    watching = true
-    report("Secure stick check armed.")
-end
-
-local function finishRead()
-    if not watching or InCombatLockdown() then return end
-    UnregisterStateDriver(reader, "meqdread")
-    watching = false
-    if enabled then report("Secure combat stick: " .. (reader:GetAttribute("result") or "no sample")) end
 end
 
 probe:RegisterEvent("PLAYER_ENTERING_WORLD")
 probe:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_ENABLED" then disarm(); releaseBindings(); return finishRead() end
+    if event == "PLAYER_REGEN_ENABLED" then disarm(); return releaseBindings() end
     if event == "PLAYER_LOGIN" then
         report(version .. " loaded.")
         enabled = MelotechEUIQuickdrawDB.enabled == true
-        if enabled and attach() then watchCombat() end
+        if enabled then attach() end
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
@@ -494,16 +495,15 @@ SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"
 SlashCmdList.MELOTECHEUIQUICKDRAW = function()
     report(version .. " /meqd received.")
     if enabled then
+        combatOpening = nil
         enabled = false
         MelotechEUIQuickdrawDB.enabled = false
         stop("disabled")
-        finishRead()
         return report("Controller support off.", true)
     end
     if not attach() then return report("Quickdraw or gamepad API unavailable.", true) end
     enabled = true
     MelotechEUIQuickdrawDB.enabled = true
-    watchCombat()
     bindings("Before")
     report("Controller support on. Open Quickdraw normally. /meqd turns it off.", true)
 end
