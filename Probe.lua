@@ -197,9 +197,34 @@ local function installBindings()
     bindings("Open")
 end
 
+-- Combat cannot change keyboard propagation. Request cursor mode once,
+-- only from a known off state, and never reassert it if another UI takes over.
+local cursorOwned
+local function releaseCursor()
+    if not cursorOwned then return end
+    if read(IsGamePadCursorControlEnabled) ~= "false" then
+        pcall(SetGamePadCursorControl, false)
+    end
+    cursorOwned = read(IsGamePadCursorControlEnabled) ~= "false"
+    report(cursorOwned and "Cursor restore pending." or "Cursor restored.", cursorOwned)
+end
+
+local function acquireCursor()
+    if cursorOwned or type(SetGamePadCursorControl) ~= "function"
+        or read(IsGamePadCursorControlEnabled) ~= "false" then
+        return report("Combat cursor unchanged.")
+    end
+    cursorOwned = true
+    local ok = pcall(SetGamePadCursorControl, true)
+    local state = read(IsGamePadCursorControlEnabled)
+    if state == "false" then cursorOwned = false end
+    report("Combat cursor=" .. state .. " request=" .. tostring(ok))
+end
+
 local function stop(reason)
     if not active then return end
     active = false
+    releaseCursor()
     pressedCell, pressedSlot = nil, nil
     local cleared = pcall(releaseBindings)
     listener:Hide()
@@ -238,9 +263,9 @@ local function visible(frame)
     return frame and frame:IsVisible()
 end
 
-local function blocked()
+local function blocked(inCombat)
     if not visible(menu) then return "hidden" end
-    if InCombatLockdown() then return "combat" end
+    if InCombatLockdown() and not inCombat then return "combat" end
     if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return "typing" end
     if visible(GameMenuFrame) or visible(SettingsPanel) or visible(WorldMapFrame)
         or visible(ContainerFrameCombinedBags) or visible(ContainerFrame1)
@@ -275,7 +300,7 @@ end
 
 local function update(_, dt)
     if GetTime() >= deadline then return stop("timeout") end
-    local okFocus, reason = pcall(blocked)
+    local okFocus, reason = pcall(blocked, active and active.combat)
     if not okFocus then return stop("focus check failed") end
     if reason then return stop(reason) end
 
@@ -302,6 +327,20 @@ local function acquire()
     listener:SetScript("OnGamePadStick", onStick)
     listener:EnableGamePadStick(true)
     listener:Show()
+end
+
+local function beginTrial(arc, trial)
+    view = arc
+    counts = {}
+    elapsed, samples, peak = 0, 0, 0
+    leftPeak, speedPeak, deadline = 0, nil, GetTime() + trialSeconds
+    active = trial
+    probe:SetScript("OnUpdate", update)
+    C_Timer.After(trialSeconds, function()
+        if active == trial then stop("timeout") end
+    end)
+
+    return trial
 end
 
 -- EUI stamps eqdOwner before eqdLatched and clears the cancel frame's
@@ -362,6 +401,11 @@ local function inspectCombat(token)
     if not button then return report("Combat: native routes unverified.") end
     token.button = button
     report("Combat Select=" .. selectRoute .. " Cancel=" .. cancelRoute .. " B=" .. GetBindingAction("PAD2", true))
+    if active or blocked(true) or GetBindingAction("PAD2", true) ~= cancelRoute then return end
+    token.combat = true
+    beginTrial(arc, token)
+    acquireCursor()
+    report("Combat preview only. B cancels.", true)
 end
 
 local function closed()
@@ -382,7 +426,10 @@ local function start()
         local token = {}
         combatOpening = token
         C_Timer.After(0, function()
-            if not pcall(inspectCombat, token) then report("Combat route check failed.") end
+            if not pcall(inspectCombat, token) then
+                if active == token then stop("combat setup failed") end
+                report("Combat route check failed.")
+            end
         end)
         return
     end
@@ -395,17 +442,7 @@ local function start()
     if not found or not arc then
         return report("No supported Quickdraw arc found.", true)
     end
-    view = arc
-    counts = {}
-    elapsed, samples, peak = 0, 0, 0
-    leftPeak, speedPeak, deadline = 0, nil, GetTime() + trialSeconds
-    local trial = {}
-    active = trial
-    probe:SetScript("OnUpdate", update)
-    C_Timer.After(trialSeconds, function()
-        if active == trial then stop("timeout") end
-    end)
-
+    local trial = beginTrial(arc, {})
     if not pcall(acquire) then return stop("listener unavailable") end
     C_Timer.After(0, function()
         if active ~= trial then return end
@@ -531,7 +568,13 @@ probe:SetScript("OnEvent", function(_, event)
         if not pending then refreshCombat() end
         return
     end
-    if event == "PLAYER_REGEN_ENABLED" then disarm(); releaseBindings(); return refreshCombat() end
+    if event == "PLAYER_REGEN_ENABLED" then
+        if active and active.combat then stop("combat ended") end
+        releaseCursor()
+        disarm()
+        releaseBindings()
+        return refreshCombat()
+    end
     if event == "PLAYER_LOGIN" then
         report(version .. " loaded.")
         enabled = MelotechEUIQuickdrawDB.enabled == true

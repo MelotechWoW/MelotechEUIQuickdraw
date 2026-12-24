@@ -14,7 +14,7 @@ local function frame()
     function f:EnableGamePadStick(on) self.sticks = on end
     function f:SetAttribute(key,value) self[key]=value end
     function f:GetAttribute(key) return self[key] end
-    function f:SetPropagateKeyboardInput(on) self.pass = on end
+    function f:SetPropagateKeyboardInput(on) assert(not combat); self.pass = on end
     return f
 end
 
@@ -48,7 +48,12 @@ local function tick()
     pendingTimers={}
     for _,cb in ipairs(queue) do cb() end
 end
+local cursor, cursorChanges = false, 0
 local env = {
+    IsGamePadCursorControlEnabled=function() return cursor end,
+    SetGamePadCursorControl=function(on)
+        cursor, cursorChanges = on, cursorChanges+1
+    end,
     UIParent={GetEffectiveScale=function() return 1 end},
     GetCursorPosition=function() return x,100 end,
     GetBindingKey=function(command) assert(command=="EUI_RADIAL1") return "SHIFT-INSERT" end,
@@ -281,17 +286,53 @@ menu:Show()
 latch()
 menu:OnShow(); tick()
 assert(bound==route and not aRoute and not listener.visible)
-assert(log[#log]:find(" B="..route,1,true))
+assert(cursor and probe.OnUpdate and not confirm.type)
+stick.x,stick.y,stick.len=0,1,1
+probe:OnUpdate(.1)
+assert(view.selected==1)
+stick.x,stick.y=1,-.5
+probe:OnUpdate(.1)
+assert(view.selected==2)
+stick.x=-1
+probe:OnUpdate(.1)
+assert(view.selected==3)
+stick.len=0
+probe:OnUpdate(.1)
+assert(view.selected==3 and not aRoute and not attrs.eqdDefault)
 assert(getfenv(latch).control.stage=="requested")
 bound=nil -- EUI's cancel owner clears all menu bindings.
 attrs.eqdWhy="escaped"
 menu:Hide(); menu:OnHide()
 assert(log[#log]:find("Combat close reason=escaped",1,true))
+assert(not cursor and cursorChanges==2)
+idle()
+tick()
+cursor=true
+menu:Show(); latch(); menu:OnShow(); tick()
+assert(probe.OnUpdate)
+timers[20]()
+assert(cursor and cursorChanges==2 and not probe.OnUpdate)
+bound=nil
+menu:Hide(); menu:OnHide(); tick()
+cursor=false
+menu:Show(); latch(); menu:OnShow(); tick()
+assert(cursor)
+rawset(env,"WorldMapFrame",menu)
+probe:OnUpdate(.1)
+rawset(env,"WorldMapFrame",nil)
+assert(not cursor and not probe.OnUpdate)
+bound=nil
+menu:Hide(); menu:OnHide(); tick()
 menu:Show(); menu:OnShow()
 menu:Hide(); menu:OnHide(); tick()
 idle()
+menu:Show(); latch(); menu:OnShow(); tick()
+assert(cursor)
+bound=nil
 combat=false
 probe:OnEvent("PLAYER_REGEN_ENABLED")
+assert(not cursor and not probe.OnUpdate)
+menu:Hide(); menu:OnHide(); tick()
 assert(not driver)
 prior="JUMP"
 probe:OnEvent("UPDATE_BINDINGS")

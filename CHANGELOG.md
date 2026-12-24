@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+
+- Preview and retain right-stick aim in combat using the existing Quickdraw ARC highlight. Test temporary cursor control for camera suppression. Combat A remains unsupported.
+
 ## 0.7.1
 
 - Request combat B after Quickdraw processes the opening click and log the secure setup stage.
