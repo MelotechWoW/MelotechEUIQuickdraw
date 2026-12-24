@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.4
+
+- Check world map visibility when available to secure code. Log interrupted combat selection state and ignore delayed observations from closed menus.
+
 ## 0.9.3
 
 - Display changed combat selections on the first focused frame after secure sampling. Release the stick listener when secure sampling ends. Warn if another window interrupts combat preview.

@@ -267,12 +267,26 @@ camera:SetScript("OnGamePadStick", function(_, stick)
     end
 end)
 
+local combatOpening
+local function recordInterruption(token, phase)
+    if combatOpening ~= token or not token.secureAim then return end
+    local map = WorldMapFrame
+    local header = token.secureAim
+    local palette = token.button:GetAttribute("eqdPalette")
+    local bound = GetBindingAction("PAD1", true) == "CLICK MelotechQuickdrawCombatA" .. palette .. ":RightButton"
+    report("Focus " .. phase .. " map=" .. read(map and map.IsVisible, map)
+        .. " protected=" .. read(map and map.IsProtected, map)
+        .. " guard=" .. tostring(header:GetAttribute("mapGuard"))
+        .. " A=" .. tostring(bound) .. " retained=" .. tostring(header:GetAttribute("retained"))
+        .. " latched=" .. tostring(token.button:GetAttribute("eqdLatched")))
+end
+
 local function stop(reason)
     if not active then return end
+    local token = active
     local warn = active.combat and active.secureAim and (reason == "other window" or reason == "typing")
     active = false
     releaseSticks()
-    if warn then report("Quickdraw still owns A. Cancel with B before continuing.", true) end
     pressedCell, pressedSlot = nil, nil
     local cleared = pcall(releaseBindings)
     listener:Hide()
@@ -281,6 +295,11 @@ local function stop(reason)
     local restored = pcall(restorePointer)
     view, target, targetPalette, targetCell = nil, nil, nil, nil
     probe:SetScript("OnUpdate", nil)
+    if warn then
+        report("Quickdraw interrupted. Avoid A. Cancel Quickdraw before continuing.", true)
+        pcall(recordInterruption, token, "interrupted")
+        C_Timer.After(0.35, function() pcall(recordInterruption, token, "settled") end)
+    end
     if not InCombatLockdown() then
         if not cleared then report("Cancel cleanup failed.", true) end
         pcall(listener.EnableGamePadStick, listener, false)
@@ -417,7 +436,8 @@ local sampleAim = [[
     local menu = proxy and proxy:GetFrameRef("menu")
     local cancel = menu and menu:GetFrameRef("cancel")
     local remaining = self:GetAttribute("remaining") or 0
-    if newstate ~= "pulse" or not self:GetAttribute("ready") or remaining <= 0
+    local map = self:GetFrameRef("worldMap")
+    if (map and map:IsVisible()) or newstate ~= "pulse" or not self:GetAttribute("ready") or remaining <= 0
         or not cancel or cancel:GetAttribute("eqdOwner") ~= index
         or not menu:GetAttribute("eqdLatched") or not menu:GetAttribute("eqdFull")
         or menu:GetAttribute("eqdMode") ~= "ANGULAR" then
@@ -445,6 +465,8 @@ local selectDownUp = [[
     self:SetAttribute("type", nil)
     local previous = self:GetAttribute("aim")
     self:SetAttribute("aim", nil)
+    local map = control:GetFrameRef("worldMap")
+    if map and map:IsVisible() then return false end
     local menu = self:GetFrameRef("menu")
     if not menu or not control:GetAttribute("ready") or not control:GetAttribute("allowA")
         or button ~= "RightButton" or not SecureCmdOptionParse("[combat] yes")
@@ -529,7 +551,6 @@ local combatCancel = [[
     cancel:SetBindingClick(false, "PAD1", proxy, "RightButton")
 ]]
 
-local combatOpening
 local function configureCombat()
     if InCombatLockdown() then return end
     -- Quickdraw still owns B if combat ended with its menu open.
@@ -544,6 +565,13 @@ local function configureCombat()
         combatHeader = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
         combatHeader:SetAttribute("_onstate-meqdaim", sampleAim)
         RegisterStateDriver(combatHeader, "meqdaim", "[combat] pulse; off")
+    end
+    -- Only already-protected frames are readable from secure code in combat.
+    -- Never change the protection status or load the map on our own.
+    local map = WorldMapFrame
+    if map and map.IsProtected and map:IsProtected() and not combatHeader:GetAttribute("mapGuard") then
+        SecureHandlerSetFrameRef(combatHeader, "worldMap", map)
+        combatHeader:SetAttribute("mapGuard", true)
     end
     combatHeader:SetAttribute("cancelClick", api.CANCEL_BUTTON)
     combatHeader:SetAttribute("allowA", api.CONFIRM_BUTTON == "RightButton" and GetBindingAction("PAD1", true) == "")

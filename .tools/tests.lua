@@ -451,9 +451,18 @@ bound,aRoute=nil,nil
 menu:Hide(); menu:OnHide(); tick()
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(input("Right") and camera.visible)
-rawset(env,"WorldMapFrame",menu)
+stick.x,stick.y,stick.len=0,1,1
+driverTick()
+assert(header.retained==1)
+local map=frame()
+map.IsProtected=function() return false end
+map:Show()
+rawset(env,"WorldMapFrame",map)
 probe:OnUpdate(.1)
+timers[.35]()
+assert(log[#log]:find("Focus settled map=true protected=false",1,true))
 rawset(env,"WorldMapFrame",nil)
+local staleCheck=timers[.35]
 assert(not observer.visible and not camera.visible and not probe.OnUpdate)
 bound,aRoute=nil,nil
 menu:Hide(); menu:OnHide(); tick()
@@ -462,6 +471,9 @@ menu:Hide(); menu:OnHide(); tick()
 idle()
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(observer.visible)
+local last=#log
+staleCheck()
+assert(#log==last)
 local originalTimeout=timers[20]
 combat=false
 probe:OnEvent("PLAYER_REGEN_ENABLED")
@@ -480,6 +492,23 @@ menu:Hide(); menu:OnHide(); tick()
 idle()
 assert(getfenv(latch).control.ready)
 assert(not driver)
+map.IsProtected=function() return true end
+rawset(env,"WorldMapFrame",map)
+probe:OnEvent("UPDATE_BINDINGS")
+assert(header.worldMap==map and header.mapGuard)
+map:Hide()
+combat=true
+latch()
+driverTick()
+assert(header.retained==1)
+edge(true)
+map:Show()
+assert(not edge(false))
+driverTick()
+assert(not header.retained and not header.palette)
+combat=false
+bound,aRoute=nil,nil
+rawset(env,"WorldMapFrame",nil)
 prior="JUMP"
 probe:OnEvent("UPDATE_BINDINGS")
 combat=true; latch(); idle(); combat=false
