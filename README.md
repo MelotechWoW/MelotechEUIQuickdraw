@@ -4,7 +4,7 @@ An experimental controller extension for EllesmereUI Quickdraw on WoW Forever (i
 
 **Experimental live confirmation.** A delegates the selected slot to Quickdraw's secure Select button. Any configured action in that slot can execute. B follows Quickdraw's Cancel route. For a stationary pointer and a menu without a configured default, the addon temporarily supplies the slot via EUI's internal eqdDefault attribute during the click. It does not edit profiles. This private interface can change on EUI updates.
 
-For toggled ARC menus opened in combat, B uses Quickdraw’s native Cancel button when PAD2 was free at setup. Quickdraw owns cleanup on close. This requires its internal secureButtons table, eqdLatched, eqdOwner and cancel frame reference. A and stick steering remain out of combat only. Toggle support outside combat.
+For toggled ARC menus opened in combat, B uses Quickdraw’s native Cancel button when PAD2 was free at setup. Quickdraw owns cleanup on close. This requires its secure PostClick timing, internal secureButtons table, eqdLatched, eqdOwner and cancel frame reference. A and stick steering remain out of combat only. Toggle support outside combat.
 
 ## Try the current diagnostic
 

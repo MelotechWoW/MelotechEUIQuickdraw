@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- Request combat B after Quickdraw processes the opening click and log the secure setup stage.
+
 ## 0.7.0
 
 - Add experimental B cancellation through Quickdraw’s secure cancel owner for toggled ARC menus opened in combat. Toggle support outside combat.

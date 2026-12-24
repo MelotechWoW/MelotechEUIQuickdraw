@@ -308,14 +308,20 @@ end
 -- bindings on teardown. Add only a non-priority alias on that same owner.
 local combatHeader, wrapped = nil, {}
 local combatCancel = [[
-    if name ~= "eqdLatched" or not value or not control:GetAttribute("ready") then return end
-    if not SecureCmdOptionParse("[combat] yes") or self:GetAttribute("eqdMode") ~= "ANGULAR" then return end
+    if not down or not control:GetAttribute("ready") then return end
+    if not self:GetAttribute("eqdLatched") or self:GetAttribute("eqdMode") ~= "ANGULAR" then return end
+    control:SetAttribute("stage", "latched")
+    if SecureCmdOptionParse("[combat] yes; no") ~= "yes" then return end
+    control:SetAttribute("stage", "combat")
     local selectKey = self:GetAttribute("eqdConfirm")
     if not selectKey or selectKey == "PAD2" or self:GetAttribute("eqdCancelKey") == "PAD2" then return end
+    control:SetAttribute("stage", "checking owner")
     local cancel = self:GetFrameRef("cancel")
     local index = self:GetAttribute("eqdPalette")
     if not cancel or not index or cancel:GetAttribute("eqdOwner") ~= index then return end
+    control:SetAttribute("stage", "binding")
     cancel:SetBindingClick(false, "PAD2", self, control:GetAttribute("cancelClick"))
+    control:SetAttribute("stage", "requested")
 ]]
 
 local function configureCombat()
@@ -330,11 +336,13 @@ local function configureCombat()
     combatHeader:SetAttribute("cancelClick", api.CANCEL_BUTTON)
     for index, button in pairs(api.secureButtons) do
         if type(index) == "number" and button == _G["EUIQuickdrawButton" .. index] and not wrapped[button] then
-            SecureHandlerWrapScript(button, "OnAttributeChanged", combatHeader, combatCancel)
+            -- EUI has finished its secure OnClick by PostClick. Leave its handler intact.
+            SecureHandlerWrapScript(button, "PostClick", combatHeader, combatCancel)
             wrapped[button] = true
             report("Combat B prepared for menu " .. index)
         end
     end
+    combatHeader:SetAttribute("stage", "waiting")
     combatHeader:SetAttribute("ready", true)
 end
 
@@ -346,6 +354,8 @@ end
 local combatOpening
 local function inspectCombat(token)
     if token ~= combatOpening or not enabled or not InCombatLockdown() or not visible(menu) then return end
+    report("Combat B stage=" .. tostring(combatHeader and combatHeader:GetAttribute("stage"))
+        .. " ready=" .. tostring(combatHeader and combatHeader:GetAttribute("ready")))
     local arc = findArc()
     if not arc then return report("Combat: no supported arc.") end
     local button, _, _, selectRoute, cancelRoute = resolveRoutes(arc)

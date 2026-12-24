@@ -111,9 +111,9 @@ end
 function native:GetFrameRef(key) assert(key=="cancel"); return cancel end
 local latch
 function env.SecureHandlerWrapScript(button, script, header, body)
-    assert(not combat and not latch and button==native and script=="OnAttributeChanged")
+    assert(not combat and not latch and button==native and script=="PostClick")
     latch=assert(loadstring(body))
-    setfenv(latch,{self=native,control=header,name="eqdLatched",value=1,
+    setfenv(latch,{self=native,control=header,down=true,
         SecureCmdOptionParse=function() return combat and "yes" or nil end})
 end
 env._G = env
@@ -269,6 +269,10 @@ setfenv(secure, {newstate="yes",self={ClearBindings=function() bound,aRoute=nil,
 secure()
 probe:OnEvent("PLAYER_REGEN_DISABLED")
 idle()
+attrs.eqdLatched=nil; latch(); idle()
+attrs.eqdLatched=1
+getfenv(latch).down=false; latch(); idle()
+getfenv(latch).down=true
 cancel.eqdOwner=2; latch(); idle()
 cancel.eqdOwner=1
 attrs.eqdConfirm="PAD2"; latch(); idle()
@@ -278,6 +282,7 @@ latch()
 menu:OnShow(); tick()
 assert(bound==route and not aRoute and not listener.visible)
 assert(log[#log]:find(" B="..route,1,true))
+assert(getfenv(latch).control.stage=="requested")
 bound=nil -- EUI's cancel owner clears all menu bindings.
 attrs.eqdWhy="escaped"
 menu:Hide(); menu:OnHide()
