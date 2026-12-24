@@ -2,8 +2,8 @@
 
 ## Baseline and evidence
 
-- Pending 0.9.0 — verify caught-Camera while aiming alone and with movement, walking, B, cleanup and camera return on Forever. Event ordering is simulated only.
-- 0.8.4, 1058128 — user reported unchanged rotation. No matching saved speed readings available.
+- 23 Dec 2026, 0.9.0 (5afee37). User confirmed stationary camera and walking during combat aim. Two openings recorded 380 and 35 intercepted Camera events, 2 and 28 passed (magnitudes unknown), 166 and 20 Movement events. Both canceled without firing and restored bindings. Subsequent out-of-combat A fired slot 3. Event order remains undocumented.
+- 0.8.4, 1058128 — user reported unchanged rotation. Later log showed unchanged yaw/pitch of 1.3/1.0 during aim.
 - 0.8.3, 5298fad — GamePadCameraStick returned nil. No override applied. Camera moved, highlighting and B worked.
 - 0.8.2, 5364b1b — cursor control dropped at samples 0 and 5. Camera moved. Walking, highlighting and cancellation worked.
 - 0.8.1, 25d3c4f — cursor enabled at opening but off by first aim. Camera rotated in combat. All three slots highlighted, B escaped without firing and bindings returned.
