@@ -2,6 +2,8 @@
 
 ## Baseline and evidence
 
+- Pending 0.9.2 — verify secure samples on Forever, correct highlight after centering, native A result, cleanup, and no carryover across openings. Simulated driver cadence is not live evidence.
+
 - 23 Dec 2026, 0.9.1 (bfec4cb). User confirmed combat A while holding aim. Menu 1 previewed and fired slot 1, closed, cleared the temporary default and restored PAD1, PAD2 and Escape. All 350 right-stick events had matching camera interceptions. Releasing the stick before pressing A remains unsupported.
 
 - 23 Dec 2026, 0.9.0 (5afee37). User confirmed stationary camera and walking during combat aim. Two openings recorded 380 and 35 intercepted Camera events, 2 and 28 passed (magnitudes unknown), 166 and 20 Movement events. Both canceled without firing and restored bindings. Subsequent out-of-combat A fired slot 3. Event order remains undocumented.

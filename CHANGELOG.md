@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- Test secure stick retention for combat A on full-circle menus. Paint the retained slot through Quickdraw and reject a conflicting live direction.
+
 ## 0.9.1
 
 - Test secure combat A delegation for full-circle ARC menus. Capture stick direction at A press and forward on release. Centered presses are ignored.

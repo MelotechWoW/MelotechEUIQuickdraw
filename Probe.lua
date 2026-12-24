@@ -83,7 +83,19 @@ local function aimedSlot(stick)
 end
 
 local function preview(stick)
-    local nextSlot = aimedSlot(stick)
+    local nextSlot
+    if active.secureAim and active.combat then
+        -- Paint only the slot the protected handler can confirm, including
+        -- after centering. Never feed the visual selection into secure code.
+        local header = active.secureAim
+        if header:GetAttribute("palette") == view:GetPaletteIndex() then
+            local retained = header:GetAttribute("retained")
+            local widget = retained and retained <= view:ShownCount() and view:GetSlotWidget(retained)
+            if widget and widget:IsVisible() then nextSlot = retained end
+        end
+    else
+        nextSlot = aimedSlot(stick)
+    end
     if not nextSlot then
         restorePointer()
         return
@@ -383,6 +395,41 @@ end
 local combatHeader, wrapped = nil, {}
 -- The protected click reads hardware state directly. A visual highlight
 -- from ordinary Lua is never used as authority for a combat action.
+-- Forever's SecureStateDriver resolves changed attributes on its own
+-- schedule. Only this private header requests another sample, only while
+-- Quickdraw owns the latched palette. No insecure writes during combat.
+local sampleAim = [[
+    if not newstate then return end
+    local index = self:GetAttribute("palette")
+    if not index then return end
+    local proxy = self:GetFrameRef("select" .. index)
+    local menu = proxy and proxy:GetFrameRef("menu")
+    local cancel = menu and menu:GetFrameRef("cancel")
+    local remaining = self:GetAttribute("remaining") or 0
+    if newstate ~= "pulse" or not self:GetAttribute("ready") or remaining <= 0
+        or not cancel or cancel:GetAttribute("eqdOwner") ~= index
+        or not menu:GetAttribute("eqdLatched") or not menu:GetAttribute("eqdFull")
+        or menu:GetAttribute("eqdMode") ~= "ANGULAR" then
+        self:SetAttribute("retained", nil)
+        self:SetAttribute("palette", nil)
+        return
+    end
+    local pad = GetGamePadState()
+    local stick = pad and pad.sticks and pad.sticks[2]
+    local n = tonumber(menu:GetAttribute("eqdShown"))
+    local step = tonumber(menu:GetAttribute("eqdStepDeg"))
+    local start = tonumber(menu:GetAttribute("eqdStartDeg"))
+    if not stick or not stick.len or not n or n < 1 or not step or step <= 0 or not start then
+        self:SetAttribute("retained", nil)
+    elseif stick.len >= 0.35 then
+        local slot = 1 + floor((atan2(stick.x, stick.y) - start) / step + 0.5) % n
+        if menu:GetAttribute("eqdPal" .. slot) then slot = nil end
+        self:SetAttribute("retained", slot)
+    end
+    self:SetAttribute("remaining", remaining - 1)
+    self:SetAttribute("state-meqdaim", nil)
+]]
+
 local selectDownUp = [[
     self:SetAttribute("type", nil)
     local previous = self:GetAttribute("aim")
@@ -404,9 +451,11 @@ local selectDownUp = [[
     local slot
     if stick.len >= 0.35 then
         slot = 1 + floor((atan2(stick.x, stick.y) - start) / step + 0.5) % n
-    elseif not down then
-        slot = previous
+    else
+        slot = control:GetAttribute("retained")
     end
+    if control:GetAttribute("palette") ~= menu:GetAttribute("eqdPalette")
+        or slot ~= control:GetAttribute("retained") then return false end
     if not slot or slot > n or menu:GetAttribute("eqdPal" .. slot) then return false end
     local ui = menu:GetFrameRef("ui")
     local gx, gy = menu:GetAttribute("eqdGX"), menu:GetAttribute("eqdGY")
@@ -460,6 +509,10 @@ local combatCancel = [[
     if not proxy or not control:GetAttribute("allowA") or selectKey == "PAD1"
         or self:GetAttribute("eqdCancelKey") == "PAD1" or not self:GetAttribute("eqdFull")
         or self:GetAttribute("eqdDefault") ~= nil then return end
+    control:SetAttribute("retained", nil)
+    control:SetAttribute("palette", index)
+    control:SetAttribute("remaining", 90)
+    control:SetAttribute("state-meqdaim", nil)
     proxy:SetAttribute("aim", nil)
     proxy:SetAttribute("type", nil)
     cancel:SetBindingClick(false, "PAD1", proxy, "RightButton")
@@ -476,7 +529,11 @@ local function configureCombat()
     local api = ns and ns._qdInternals
     if not api or type(api.secureButtons) ~= "table" or not api.CANCEL_BUTTON
         or api.CANCEL_BUTTON == api.CONFIRM_BUTTON or GetBindingAction("PAD2", true) ~= "" then return end
-    if not combatHeader then combatHeader = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate") end
+    if not combatHeader then
+        combatHeader = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+        combatHeader:SetAttribute("_onstate-meqdaim", sampleAim)
+        RegisterStateDriver(combatHeader, "meqdaim", "[combat] pulse; off")
+    end
     combatHeader:SetAttribute("cancelClick", api.CANCEL_BUTTON)
     combatHeader:SetAttribute("allowA", api.CONFIRM_BUTTON == "RightButton" and GetBindingAction("PAD1", true) == "")
     for index, button in pairs(api.secureButtons) do
@@ -515,7 +572,8 @@ local function inspectCombat(token)
     local a = GetBindingAction("PAD1", true)
     report("Combat A=" .. a)
     if a == "CLICK MelotechQuickdrawCombatA" .. arc:GetPaletteIndex() .. ":RightButton" then
-        report("Hold aim while pressing A. B cancels.", true)
+        token.secureAim = combatHeader
+        report("Wait for the highlight, release the stick, then press A. B cancels.", true)
     else
         report("Combat preview only. B cancels.", true)
     end
@@ -527,6 +585,7 @@ local function closed()
     stop("hidden")
     if token and token.button and enabled then
         local button = token.button
+        if token.secureAim then report("Secure samples=" .. (90 - (token.secureAim:GetAttribute("remaining") or 90))) end
         report("Combat close reason=" .. read(button.GetAttribute, button, "eqdWhy")
             .. " slot=" .. read(button.GetAttribute, button, "eqdIdx"))
         C_Timer.After(0, function()

@@ -64,6 +64,7 @@ local env = {
         return ""
     end,
     RegisterStateDriver=function(owner, state, condition)
+        if state=="meqdaim" then assert(condition=="[combat] pulse; off" and owner["_onstate-meqdaim"]); return end
         assert(state=="combat" and condition=="[combat] yes; no")
         driver=owner
     end,
@@ -303,6 +304,21 @@ menu:Show()
 latch()
 menu:OnShow(); tick()
 assert(bound==route and aRoute and not listener.visible)
+local header=getfenv(latch).control
+local pulse=assert(loadstring(header["_onstate-meqdaim"]))
+local state=setmetatable({self=header},{__index=sandbox})
+setfenv(pulse,state)
+local function driverTick()
+    local value=combat and "pulse" or "off"
+    if header["state-meqdaim"]==value then return end
+    header["state-meqdaim"]=value
+    state.newstate=value
+    pulse()
+    if not header["state-meqdaim"] then
+        state.newstate=nil
+        pulse()
+    end
+end
 local function edge(down)
     sandbox.down=down
     sandbox.executing=true
@@ -321,6 +337,16 @@ end
 stick.len=0
 assert(not edge(true) and not edge(false))
 stick.x,stick.y,stick.len=1,-.5,1
+assert(not edge(true) and not edge(false))
+driverTick()
+probe:OnUpdate(.1)
+assert(view.selected==2 and header.retained==2)
+stick.len=0
+driverTick()
+probe:OnUpdate(.1)
+assert(view.selected==2)
+assert(not edge(true) and edge(false)==2)
+stick.len=1
 assert(not edge(true))
 stick.len=0
 assert(edge(false)==2)
@@ -328,6 +354,7 @@ stick.len=1
 edge(true)
 stick.x=-1
 assert(not edge(false))
+driverTick()
 edge(true)
 attrs.eqdGX=10
 assert(not edge(false))
@@ -354,15 +381,19 @@ assert(input("Right") and camera.visible)
 probe:OnUpdate(.01)
 assert(not camera.visible and not confirm.type)
 stick.x,stick.y,stick.len=0,1,1
+driverTick()
 probe:OnUpdate(.1)
 assert(view.selected==1)
 stick.x,stick.y=1,-.5
+driverTick()
 probe:OnUpdate(.1)
 assert(view.selected==2)
 stick.x=-1
+driverTick()
 probe:OnUpdate(.1)
 assert(view.selected==3)
 stick.len=0
+driverTick()
 probe:OnUpdate(.1)
 assert(view.selected==3 and aRoute and not attrs.eqdDefault)
 assert(getfenv(latch).control.stage=="requested")
@@ -370,10 +401,19 @@ bound,aRoute=nil,nil -- EUI's cancel owner clears all menu bindings.
 attrs.eqdWhy="escaped"
 menu:Hide(); menu:OnHide()
 assert(log[#log]:find("Combat close reason=escaped",1,true))
+attrs.eqdLatched=nil
+driverTick()
+assert(not header.retained and not header.palette)
+attrs.eqdLatched=1
 idle()
 tick()
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(input("Right") and camera.visible)
+assert(not header.retained and not edge(true) and not edge(false))
+header.remaining=1
+driverTick()
+driverTick()
+assert(not header.palette and not header.retained)
 timers[20]()
 assert(not observer.visible and not camera.visible and not probe.OnUpdate)
 bound,aRoute=nil,nil
@@ -407,6 +447,7 @@ assert(not listener.pass)
 listener:OnGamePadStick("Movement")
 assert(listener.pass)
 stick.x,stick.y,stick.len=0,1,1
+driverTick()
 probe:OnUpdate(.1)
 assert(view.selected==1)
 bound,aRoute=nil,nil
