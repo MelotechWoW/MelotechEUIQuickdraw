@@ -8,6 +8,7 @@ local function frame()
     local f = { SetSize=noop, SetPoint=noop, RegisterEvent=noop, EnableMouse=noop, RegisterForClicks=noop }
     function f:SetScript(key, handler) self[key] = handler end
     f.HookScript = f.SetScript
+    function f:SetFrameStrata(layer) self.layer=layer end
     function f:Show() self.visible = true end
     function f:Hide() self.visible = false end
     function f:IsVisible() return self.visible end
@@ -48,26 +49,7 @@ local function tick()
     pendingTimers={}
     for _,cb in ipairs(queue) do cb() end
 end
-local camera, vertical, changes, protected, clamp = "2", "3", 0, false, false
-local function speed(key)
-    if key=="GamePadCameraYawSpeed" then return camera end
-    assert(key=="GamePadCameraPitchSpeed")
-    return vertical
-end
 local env = {
-    C_CVar={
-        GetCVarInfo=function(key) return speed(key),"2",false,false,false,protected,false end,
-        GetCVar=speed,
-        SetTempCVar=function(key,value)
-            assert(value=="0" and combat and speed(key)~="0")
-            if key=="GamePadCameraYawSpeed" then camera=value else vertical=clamp and "1" or value end
-            changes=changes+1
-        end,
-        RemoveTempCVar=function(key)
-            if key=="GamePadCameraYawSpeed" then camera="2" else vertical="3" end
-            changes=changes+1
-        end,
-    },
     UIParent={GetEffectiveScale=function() return 1 end},
     GetCursorPosition=function() return x,100 end,
     GetBindingKey=function(command) assert(command=="EUI_RADIAL1") return "SHIFT-INSERT" end,
@@ -143,7 +125,7 @@ setmetatable(env, {__index=_G, __newindex=function(t,k,v)
 end})
 local chunk = assert(loadfile("Probe.lua"))
 setfenv(chunk, env)(addon, {})
-local listener, probe, confirm = unpack(frames)
+local listener, probe, confirm, observer, camera = unpack(frames)
 local function tapA(beforeRelease, replacement)
     confirm:PreClick("RightButton",true)
     assert(not confirm.type)
@@ -166,6 +148,7 @@ local log = env.MelotechEUIQuickdrawDB.log
 assert(log[1]:find(version.." loaded",1,true))
 local press = env.SlashCmdList.MELOTECHEUIQUICKDRAW
 local function idle()
+    assert(not observer.visible and not camera.visible)
     assert(not probe.OnUpdate and not listener.visible and not bound and not aRoute)
 end
 local function open()
@@ -301,7 +284,21 @@ menu:Show()
 latch()
 menu:OnShow(); tick()
 assert(bound==route and not aRoute and not listener.visible)
-assert(camera=="0" and vertical=="0" and probe.OnUpdate and not confirm.type)
+assert(observer.visible and observer.pass and not camera.pass and not camera.visible)
+assert(observer.layer=="BACKGROUND" and camera.layer=="TOOLTIP")
+local function input(key)
+    local receiver=camera.visible and camera or observer
+    assert(receiver.visible)
+    receiver:OnGamePadStick(key,1,0,1)
+    return receiver.pass
+end
+assert(input("Left") and input("Right") and input("Movement"))
+assert(not input("Camera") and not camera.visible)
+assert(input("Right") and not input("Camera"))
+assert(input("Left") and input("Movement"))
+assert(input("Right") and camera.visible)
+probe:OnUpdate(.01)
+assert(not camera.visible and not confirm.type)
 stick.x,stick.y,stick.len=0,1,1
 probe:OnUpdate(.1)
 assert(view.selected==1)
@@ -319,48 +316,37 @@ bound=nil -- EUI's cancel owner clears all menu bindings.
 attrs.eqdWhy="escaped"
 menu:Hide(); menu:OnHide()
 assert(log[#log]:find("Combat close reason=escaped",1,true))
-assert(camera=="2" and changes==4)
 idle()
 tick()
-protected=true
 menu:Show(); latch(); menu:OnShow(); tick()
-assert(probe.OnUpdate and camera=="2")
+assert(input("Right") and camera.visible)
 timers[20]()
-assert(changes==4 and not probe.OnUpdate)
+assert(not observer.visible and not camera.visible and not probe.OnUpdate)
 bound=nil
 menu:Hide(); menu:OnHide(); tick()
-protected=false
-clamp=true
 menu:Show(); latch(); menu:OnShow(); tick()
-assert(camera=="2" and vertical=="3" and changes==8)
+assert(input("Right") and camera.visible)
+camera:OnGamePadStick("Movement")
+assert(not camera.visible and not observer.visible)
 bound=nil
 menu:Hide(); menu:OnHide(); tick()
-clamp=false
 menu:Show(); latch(); menu:OnShow(); tick()
-assert(camera=="0")
-camera="1"
-timers[20]()
-assert(camera=="1" and vertical=="3" and changes==11)
-bound=nil
-menu:Hide(); menu:OnHide(); tick()
-camera="2"
-menu:Show(); latch(); menu:OnShow(); tick()
-assert(camera=="0")
+assert(input("Right") and camera.visible)
 rawset(env,"WorldMapFrame",menu)
 probe:OnUpdate(.1)
 rawset(env,"WorldMapFrame",nil)
-assert(camera=="2" and not probe.OnUpdate)
+assert(not observer.visible and not camera.visible and not probe.OnUpdate)
 bound=nil
 menu:Hide(); menu:OnHide(); tick()
 menu:Show(); menu:OnShow()
 menu:Hide(); menu:OnHide(); tick()
 idle()
 menu:Show(); latch(); menu:OnShow(); tick()
-assert(camera=="0")
+assert(observer.visible)
 local originalTimeout=timers[20]
 combat=false
 probe:OnEvent("PLAYER_REGEN_ENABLED")
-assert(camera=="2" and probe.OnUpdate and listener.visible and not aRoute and bound==route)
+assert(not observer.visible and not camera.visible and probe.OnUpdate and listener.visible and not aRoute and bound==route)
 assert(originalTimeout==timers[20] and getfenv(latch).control.ready)
 listener:OnGamePadStick("Right")
 assert(not listener.pass)

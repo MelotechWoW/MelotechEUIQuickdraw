@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0
+
+- Remove temporary camera settings. Test separate movement and camera event handling during combat preview using fixed propagation flags.
+
 ## 0.8.4
 
 - Test temporary gamepad yaw and pitch speeds as a pair during combat preview. Log baseline, aim and release values.

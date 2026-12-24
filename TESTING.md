@@ -2,7 +2,8 @@
 
 ## Baseline and evidence
 
-- Pending 0.8.4 — verify temporary yaw and pitch, walking, highlighting, B and restoration after close.
+- Pending 0.9.0 — verify caught-Camera while aiming alone and with movement, walking, B, cleanup and camera return on Forever. Event ordering is simulated only.
+- 0.8.4, 1058128 — user reported unchanged rotation. No matching saved speed readings available.
 - 0.8.3, 5298fad — GamePadCameraStick returned nil. No override applied. Camera moved, highlighting and B worked.
 - 0.8.2, 5364b1b — cursor control dropped at samples 0 and 5. Camera moved. Walking, highlighting and cancellation worked.
 - 0.8.1, 25d3c4f — cursor enabled at opening but off by first aim. Camera rotated in combat. All three slots highlighted, B escaped without firing and bindings returned.

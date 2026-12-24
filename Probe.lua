@@ -197,68 +197,68 @@ local function installBindings()
     bindings("Open")
 end
 
--- Use only the temporary layer. Validate both axes before touching either.
-local yaw, pitch = "GamePadCameraYawSpeed", "GamePadCameraPitchSpeed"
-local axes = { yaw, pitch }
-local owned = {}
-local function speeds()
-    return read(C_CVar and C_CVar.GetCVar, yaw) .. "/" .. read(C_CVar and C_CVar.GetCVar, pitch)
+-- ConsolePort's radial controller documents the observed event order:
+-- https://github.com/seblindfors/ConsolePort/blob/3aeaa652b028198934b03e8790ae34e0f09df2b1/ConsolePort/Controller/Radial.lua#L29-L33
+-- Forever experiment: pass movement, intercept only the following camera event.
+-- Both propagation flags stay fixed throughout combat.
+local function stickFrame(layer, pass)
+    local frame = CreateFrame("Frame", nil, UIParent)
+    frame:Hide()
+    frame:SetFrameStrata(layer)
+    frame:SetPropagateKeyboardInput(pass)
+    frame:EnableGamePadStick(true)
+    return frame
 end
 
-local function releaseCamera(clamped)
-    if not next(owned) then return end
-    for _, key in ipairs(axes) do
-        if owned[key] then
-            local current = read(C_CVar.GetCVar, key)
-            if key ~= clamped and tonumber(current) and tonumber(current) ~= 0 then
-                report(key .. " changed externally; left intact.")
-                owned[key] = nil
-            else
-                local ok = pcall(function()
-                    if key == yaw then C_CVar.RemoveTempCVar("GamePadCameraYawSpeed")
-                    else C_CVar.RemoveTempCVar("GamePadCameraPitchSpeed") end
-                end)
-                if ok and tonumber(read(C_CVar.GetCVar, key)) ~= 0 then owned[key] = nil end
-            end
-        end
-    end
-    report("Camera release yaw/pitch=" .. speeds(), next(owned) ~= nil)
+local observer = stickFrame("BACKGROUND", true)
+local camera = stickFrame("TOOLTIP", false)
+local movementDue, cameraDue
+local function resetSequence()
+    movementDue, cameraDue = false, false
+    camera:Hide()
 end
 
-local function acquireCamera()
-    if next(owned) or not C_CVar or not C_CVar.GetCVarInfo or not C_CVar.GetCVar
-        or not C_CVar.SetTempCVar or not C_CVar.RemoveTempCVar then
-        return report("Temporary camera control unavailable.")
-    end
-    report("Camera baseline yaw/pitch=" .. speeds())
-    for _, key in ipairs(axes) do
-        local valid, value, _, _, _, locked, secure, readonly = pcall(C_CVar.GetCVarInfo, key)
-        if not valid or locked ~= false or secure ~= false or readonly ~= false
-            or not tonumber(value) or tonumber(value) <= 0 then
-            return report("Skipped " .. key .. " locked=" .. tostring(locked)
-                .. " secure=" .. tostring(secure) .. " readonly=" .. tostring(readonly))
-        end
-    end
-    for _, key in ipairs(axes) do
-        owned[key] = true
-        local ok = pcall(function()
-            if key == yaw then C_CVar.SetTempCVar("GamePadCameraYawSpeed", "0")
-            else C_CVar.SetTempCVar("GamePadCameraPitchSpeed", "0") end
-        end)
-        local current = read(C_CVar.GetCVar, key)
-        if not ok or tonumber(current) ~= 0 then
-            report(key .. " request=" .. tostring(ok) .. " result=" .. current)
-            -- A client may clamp the temporary value to a nonzero minimum.
-            return releaseCamera(ok and key)
-        end
-    end
-    report("Temporary yaw/pitch=" .. speeds())
+local function releaseSticks()
+    observer:Hide()
+    resetSequence()
 end
+
+local function countInput(key)
+    counts[key] = (counts[key] or 0) + 1
+end
+
+observer:SetScript("OnGamePadStick", function(_, stick, _, _, length)
+    if not active or not active.combat then return end
+    countInput(stick)
+    if stick == "Left" then
+        movementDue = true
+    elseif stick == "Movement" then
+        movementDue = false
+        if cameraDue then camera:Show() end
+    elseif stick == "Right" and length and length > 0 then
+        cameraDue = true
+        if not movementDue then camera:Show() end
+    elseif stick == "Camera" then
+        resetSequence()
+    end
+end)
+
+camera:SetScript("OnGamePadStick", function(_, stick)
+    if not active or not active.combat then return resetSequence() end
+    countInput("caught-" .. stick)
+    if stick == "Camera" then
+        resetSequence()
+    elseif stick == "Movement" or stick == "Left" then
+        -- Unexpected ordering. Give movement priority for this opening.
+        releaseSticks()
+        report("Combat stick order mismatch.")
+    end
+end)
 
 local function stop(reason)
     if not active then return end
     active = false
-    releaseCamera()
+    releaseSticks()
     pressedCell, pressedSlot = nil, nil
     local cleared = pcall(releaseBindings)
     listener:Hide()
@@ -316,12 +316,6 @@ local function sample()
     if not state or not state.sticks then return false end
     local right = state.sticks[2]
     if not right then return false end
-    if active.combat and right.len >= 0.35 and not active.aimLogged then
-        active.aimLogged = true
-        report("Combat aim yaw/pitch=" .. speeds())
-    end
-    if active.combat and next(owned) and (tonumber(read(C_CVar.GetCVar, yaw)) ~= 0
-        or tonumber(read(C_CVar.GetCVar, pitch)) ~= 0) then releaseCamera() end
     peak = math.max(peak, right.len)
     preview(right)
     local left = state.sticks[1]
@@ -339,6 +333,7 @@ local function sample()
 end
 
 local function update(_, dt)
+    if movementDue or cameraDue then resetSequence() end
     if GetTime() >= deadline then return stop("timeout") end
     local okFocus, reason = pcall(blocked, active and active.combat)
     if not okFocus then return stop("focus check failed") end
@@ -446,7 +441,8 @@ local function inspectCombat(token)
     if active or blocked(true) or GetBindingAction("PAD2", true) ~= cancelRoute then return end
     token.combat = true
     beginTrial(arc, token)
-    acquireCamera()
+    resetSequence()
+    observer:Show()
     report("Combat preview only. B cancels.", true)
 end
 
@@ -616,7 +612,7 @@ probe:SetScript("OnEvent", function(_, event)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
-        releaseCamera()
+        releaseSticks()
         if active and active.combat then
             local ok, reason = pcall(blocked)
             if not ok or reason or GetTime() >= deadline then
