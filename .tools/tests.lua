@@ -454,13 +454,26 @@ assert(input("Right") and camera.visible)
 stick.x,stick.y,stick.len=0,1,1
 driverTick()
 assert(header.retained==1)
+local beforeCancel=header.remaining
+getfenv(latch).button="MiddleButton"
+latch()
+assert(header.remaining==beforeCancel and header.retained==1)
+getfenv(latch).button="RightButton"
+latch()
+assert(header.remaining==beforeCancel and header.retained==1)
+getfenv(latch).button="LeftButton"
 local map=frame()
 map.IsProtected=function() return false end
 map:Show()
 rawset(env,"WorldMapFrame",map)
+local savedRoute=aRoute
+aRoute="MAP"
 probe:OnUpdate(.1)
 timers[.35]()
 assert(log[#log]:find("Focus settled map=true protected=false",1,true))
+assert(log[#log]:find("A=false retained=1",1,true))
+map:Hide(); map:OnHide(); aRoute=savedRoute; tick()
+assert(log[#log]:find("Focus map closed",1,true) and log[#log]:find("A=true retained=1",1,true))
 rawset(env,"WorldMapFrame",nil)
 local staleCheck=timers[.35]
 assert(not observer.visible and not camera.visible and not probe.OnUpdate)

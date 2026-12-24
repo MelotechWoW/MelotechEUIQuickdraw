@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.5
+
+- Avoid reinitializing the combat menu on native Cancel and Select presses. Log A routing after the map closes during an interrupted opening.
+
 ## 0.9.4
 
 - Check world map visibility when available to secure code. Log interrupted combat selection state and ignore delayed observations from closed menus.

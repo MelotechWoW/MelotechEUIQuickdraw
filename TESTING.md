@@ -4,7 +4,8 @@
 
 - 23 Dec 2026, 0.9.2 (6b53dea). The user reported apparent success testing release before A. Three combat openings highlighted and fired slot 1 with 24, 9 and 8 secure samples. Each cleared the default and restored bindings. Stick position at button-down was not logged. The user confirmed A did nothing before aiming. Subsequent changes from slot 3 to 1 fired slot 1. Two cancellations fired no slot.
 - 0.9.3, 7ca8c6e — user reported faster response. Ten combat highlights spanned all three slots and ended on slot 1, which fired. Default cleared and bindings restored. No measured latency claim.
-- Pending 0.9.4 — open map after aiming in combat. Avoid A. Inspect map visibility, protection, effective binding and retention after interruption.
+- 0.9.4, 84c4d34 — two map interruptions released stick handling. The map was unprotected. A no longer routed to Quickdraw while the map was visible. Slot 2 remained retained in the first run. Both canceled with no slot and restored bindings.
+- Pending 0.9.5 — inspect A and retention on map close before B cancellation. Do not press A. Verify cancel preserves the sampling count.
 - Release blocker — simulated map focus stopped the visual listener but a latched menu still accepted secure A for the prior slot. No live action test requested. Close with B before switching focus.
 
 - 23 Dec 2026, 0.9.1 (bfec4cb). User confirmed combat A while holding aim. Menu 1 previewed and fired slot 1, closed, cleared the temporary default and restored PAD1, PAD2 and Escape. All 350 right-stick events had matching camera interceptions. Releasing the stick before pressing A remains unsupported.

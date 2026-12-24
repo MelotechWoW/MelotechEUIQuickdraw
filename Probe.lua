@@ -281,6 +281,22 @@ local function recordInterruption(token, phase)
         .. " latched=" .. tostring(token.button:GetAttribute("eqdLatched")))
 end
 
+-- Observe the binding after the map releases focus without polling while hidden.
+local watchedMap
+local function watchMapReturn(token)
+    local map = WorldMapFrame
+    if not map or not map:IsVisible() then return end
+    token.mapInterrupted = true
+    if watchedMap == map then return end
+    map:HookScript("OnHide", function()
+        local opening = combatOpening
+        if not opening or not opening.mapInterrupted then return end
+        opening.mapInterrupted = nil
+        C_Timer.After(0, function() pcall(recordInterruption, opening, "map closed") end)
+    end)
+    watchedMap = map
+end
+
 local function stop(reason)
     if not active then return end
     local token = active
@@ -298,6 +314,7 @@ local function stop(reason)
     if warn then
         report("Quickdraw interrupted. Avoid A. Cancel Quickdraw before continuing.", true)
         pcall(recordInterruption, token, "interrupted")
+        pcall(watchMapReturn, token)
         C_Timer.After(0.35, function() pcall(recordInterruption, token, "settled") end)
     end
     if not InCombatLockdown() then
@@ -525,6 +542,8 @@ end
 
 local combatCancel = [[
     if not down or not control:GetAttribute("ready") then return end
+    -- Cancel and Select presses still have a latch until their release.
+    if button == control:GetAttribute("cancelClick") or button == control:GetAttribute("selectClick") then return end
     if not self:GetAttribute("eqdLatched") or self:GetAttribute("eqdMode") ~= "ANGULAR" then return end
     control:SetAttribute("stage", "latched")
     if SecureCmdOptionParse("[combat] yes; no") ~= "yes" then return end
@@ -574,6 +593,7 @@ local function configureCombat()
         combatHeader:SetAttribute("mapGuard", true)
     end
     combatHeader:SetAttribute("cancelClick", api.CANCEL_BUTTON)
+    combatHeader:SetAttribute("selectClick", api.CONFIRM_BUTTON)
     combatHeader:SetAttribute("allowA", api.CONFIRM_BUTTON == "RightButton" and GetBindingAction("PAD1", true) == "")
     for index, button in pairs(api.secureButtons) do
         if type(index) == "number" and button == _G["EUIQuickdrawButton" .. index] and not wrapped[button] then
