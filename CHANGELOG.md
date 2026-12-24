@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.6
+
+- Restore combat steering and display the secure selection after the map closes when the same menu regains focus and both bindings. Preserve the original timeout.
+
 ## 0.9.5
 
 - Avoid reinitializing the combat menu on native Cancel and Select presses. Log A routing after the map closes during an interrupted opening.

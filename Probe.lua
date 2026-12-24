@@ -282,7 +282,7 @@ local function recordInterruption(token, phase)
 end
 
 -- Observe the binding after the map releases focus without polling while hidden.
-local watchedMap
+local watchedMap, resumeAfterMap, stop
 local function watchMapReturn(token)
     local map = WorldMapFrame
     if not map or not map:IsVisible() then return end
@@ -292,12 +292,18 @@ local function watchMapReturn(token)
         local opening = combatOpening
         if not opening or not opening.mapInterrupted then return end
         opening.mapInterrupted = nil
-        C_Timer.After(0, function() pcall(recordInterruption, opening, "map closed") end)
+        C_Timer.After(0, function()
+            if opening ~= combatOpening or active then return end
+            pcall(recordInterruption, opening, "map closed")
+            local ok, resumed = pcall(resumeAfterMap, opening)
+            if not ok and active == opening then stop("map return failed") end
+            if not ok or not resumed then report("Quickdraw paused. Cancel with B.", true) end
+        end)
     end)
     watchedMap = map
 end
 
-local function stop(reason)
+stop = function(reason)
     if not active then return end
     local token = active
     local warn = active.combat and active.secureAim and (reason == "other window" or reason == "typing")
@@ -312,7 +318,7 @@ local function stop(reason)
     view, target, targetPalette, targetCell = nil, nil, nil, nil
     probe:SetScript("OnUpdate", nil)
     if warn then
-        report("Quickdraw interrupted. Avoid A. Cancel Quickdraw before continuing.", true)
+        report("Quickdraw paused. Avoid A until the highlight returns.", true)
         pcall(recordInterruption, token, "interrupted")
         pcall(watchMapReturn, token)
         C_Timer.After(0.35, function() pcall(recordInterruption, token, "settled") end)
@@ -613,6 +619,25 @@ local function refreshCombat()
 end
 
 -- Observe EUI's actual routes after the secure click.
+-- Native bindings may return when the map closes. Resume the original
+-- opening only, using the same deadline, timer and secure selection.
+resumeAfterMap = function(token)
+    if not enabled or not InCombatLockdown() or blocked(true) or GetTime() >= deadline then return end
+    local arc = findArc()
+    if not arc or arc ~= token.arc or token.secureAim:GetAttribute("palette") ~= arc:GetPaletteIndex() then return end
+    local button, _, _, _, cancel = resolveRoutes(arc)
+    if not button or button ~= token.button or GetBindingAction("PAD2", true) ~= cancel
+        or GetBindingAction("PAD1", true) ~= token.aRoute then return end
+    view, active = arc, token
+    elapsed = 0
+    preview()
+    resetSequence()
+    observer:Show()
+    probe:SetScript("OnUpdate", update)
+    report("Combat preview resumed. Slot=" .. tostring(target))
+    return true
+end
+
 local function inspectCombat(token)
     if token ~= combatOpening or not enabled or not InCombatLockdown() or not visible(menu) then return end
     report("Combat B stage=" .. tostring(combatHeader and combatHeader:GetAttribute("stage"))
@@ -631,6 +656,7 @@ local function inspectCombat(token)
     local a = GetBindingAction("PAD1", true)
     report("Combat A=" .. a)
     if a == "CLICK MelotechQuickdrawCombatA" .. arc:GetPaletteIndex() .. ":RightButton" then
+        token.arc, token.aRoute = arc, a
         token.secureAim = combatHeader
         report("Wait for the highlight, release the stick, then press A. B cancels.", true)
     else
