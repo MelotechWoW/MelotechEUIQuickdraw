@@ -2,7 +2,7 @@
 
 ## Baseline and evidence
 
-- Pending 0.9.1 — verify secure A with a held direction and harmless slots, native result, default cleanup and restored bindings. Centered A should do nothing. Secure click behavior is simulated only.
+- 23 Dec 2026, 0.9.1 (bfec4cb). User confirmed combat A while holding aim. Menu 1 previewed and fired slot 1, closed, cleared the temporary default and restored PAD1, PAD2 and Escape. All 350 right-stick events had matching camera interceptions. Releasing the stick before pressing A remains unsupported.
 
 - 23 Dec 2026, 0.9.0 (5afee37). User confirmed stationary camera and walking during combat aim. Two openings recorded 380 and 35 intercepted Camera events, 2 and 28 passed (magnitudes unknown), 166 and 20 Movement events. Both canceled without firing and restored bindings. Subsequent out-of-combat A fired slot 3. Event order remains undocumented.
 - 0.8.4, 1058128 — user reported unchanged rotation. Later log showed unchanged yaw/pitch of 1.3/1.0 during aim.
