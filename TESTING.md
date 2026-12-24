@@ -10,7 +10,7 @@
 - 0.10.0, c427044 — four-slot ARC opened nine native children in two rings. User reached only the two outer icons.
 - 0.10.1, 4b57142 — user confirmed full-tilt navigation across the raid-marker submenu.
 - 0.11.0, 4f60068 — both checkboxes displayed on the custom canvas, but A did not enter the panel.
-- Pending 0.11.1 — verify A enters native settings, both rows are reachable, B returns to categories, and the controller can re-enable support after a disabled login.
+- Beta 1, 0.11.1 (0d92383) — user reported stability after the native settings change. Re-enabling from a disabled login remains unverified in game.
 - Release blocker — simulated map focus stopped the visual listener but a latched menu still accepted secure A for the prior slot. No live action test requested. Close with B before switching focus.
 
 - 23 Dec 2026, 0.9.1 (bfec4cb). User confirmed combat A while holding aim. Menu 1 previewed and fired slot 1, closed, cleared the temporary default and restored PAD1, PAD2 and Escape. All 350 right-stick events had matching camera interceptions. Releasing the stick before pressing A remains unsupported.

@@ -2,6 +2,8 @@
 
 ## 0.11.1
 
+**Beta 1** — First beta for WoW Forever. Includes ARC navigation, retained combat selection, native A and B actions, out-of-combat submenus and gamepad-accessible settings.
+
 - Use native settings-list checkboxes so Forever can focus both options from the AddOns sidebar with a gamepad.
 
 ## 0.11.0
