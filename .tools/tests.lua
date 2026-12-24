@@ -500,6 +500,30 @@ do
     assert(attrs.eqdGX==100 and attrs.eqdGY==100 and not attrs.eqdDefault)
     attrs.eqdFixed,mouseVisible,x=nil,true,100
     close()
+    -- Repeated held input must not turn the 20 Hz fallback into a per-frame poll.
+    local reads=0
+    env.C_GamePad.GetDeviceMappedState=function() reads=reads+1; return read() end
+    open()
+    for i=1,5 do
+        listener:OnGamePadStick("Right",0,1,1)
+        probe:OnUpdate(1/144)
+        assert(view.selected==1 and reads==1)
+    end
+    stick.len=0
+    listener:OnGamePadStick("Right",0,0,0)
+    probe:OnUpdate(1/144)
+    assert(reads==2 and view.selected==1)
+    stick.x,stick.y,stick.len=1,-.5,1
+    listener:OnGamePadStick("Right",1,-.5,1)
+    probe:OnUpdate(1/144)
+    assert(reads==3 and view.selected==2)
+    stick.len=0
+    listener:OnGamePadStick("Right",0,0,0)
+    probe:OnUpdate(1/144)
+    assert(reads==4 and tapA()==2)
+    close()
+    env.C_GamePad.GetDeviceMappedState=read
+    stick.x,stick.y,stick.len=0,1,1
     if bench then bench.ordinary(env,view,stick,probe,open,close,tapA,enable,frames,listener) end
 end
 open()

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0
+
+- Check the right stick on the next focused frame when it leaves or returns to center outside combat. Holding a direction keeps the existing sampling rate.
+- Expand automated coverage for interruptions, settings and repeated use. Add a development-only benchmark.
+
 ## 0.15.4
 
 - Keep stick navigation active outside combat after an idle selection clears. Aim again without reopening the menu. Remove the temporary camera trace and per-opening timer.

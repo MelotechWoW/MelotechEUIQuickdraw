@@ -86,6 +86,40 @@ Record commit, manifest version, client build, EUI version, date, steps, observe
 - [ ] Multiple menus, standalone integration, supported layouts and filtered or empty slots
 - [ ] Confirm the exact intended action and cancel without execution, including stale or mismatched targets
 
+## Automated acceptance and performance audit (0.16.0)
+
+The 0.15 suite now exercises fresh, invalid and saved settings, login in combat with missing dependencies, 100 toggles, deferred opening after close, empty and unsupported layouts, hidden or changed cells, focus interruptions, fixed cursor behavior, disconnect and logout. Earlier coverage includes two ordinary menus, conflicts, stale confirmations, combat expiry, recovery and submenu selection. The simulated client uses mock frames, input, EUI and protected APIs. Real taint, native routing, unprotected focus in combat and standalone EUI integration remain unverified.
+
+Run normal validation with `pwsh -NoProfile -File .tools/check.ps1`. To include the benchmark, set `$env:MEQD_BENCH='1'` in a fresh PowerShell session before running validation. The harness and benchmark are excluded from the addon.
+
+### Simulated scheduling
+
+Compared 0.15.4 at f1885c4 with 0.16.0, on the same host and harness. Each trial starts centered, waits a different number of update frames, sends a right-stick tilt before the next update and holds until the highlight appears. Delay counts full frame intervals through the first paint. A short miss means the highlight took longer than floor(Hz / 30) frames. It is a modeled window, not a measured human input. A tilt released entirely between updates can still be missed.
+
+| Hz | Median ms before / after | p95 ms before / after | Short misses before / after | Held reads in 10 s before / after |
+| --- | --- | --- | --- | --- |
+| 60 | 33.33 / 16.67 | 50.00 / 16.67 | 20 / 0 | 200 / 200 |
+| 90 | 33.33 / 11.11 | 55.56 / 11.11 | 36 / 0 | 180 / 180 |
+| 120 | 33.33 / 8.33 | 58.33 / 8.33 | 52 / 0 | 171 / 172 |
+| 144 | 27.78 / 6.94 | 55.56 / 6.94 | 72 / 0 | 180 / 180 |
+
+Only one selection paint per ten-second steady hold. The new wakeup affects center crossings outside combat. Motion between directions while tilted retains periodic sampling. Combat sampling is unchanged.
+
+### Host Lua cost
+
+LuaJIT 2.1.1736781742 in interpreter mode on Windows. Median and p95 are over 21 batch means from os.clock after warmup. Gross Lua allocation per operation uses 1,000 iterations with collection stopped. Numbers include mock costs. The blank callback measured 0.00 / 0.01 microseconds, and a mocked device read alone allocated 400 bytes. Coarse timing makes small differences inconclusive.
+
+| Operation | Batch size | Median µs before / after | p95 µs before / after | Gross bytes after |
+| --- | --- | --- | --- | --- |
+| Open and close | 2000 | 1.50 / 1.50 | 2.00 / 2.00 | 600 |
+| Ordinary frame at 60 Hz | 20000 | 0.35 / 0.35 | 0.35 / 0.35 | 133.2 |
+| Held input frame at 60 Hz | 20000 | 0.35 / 0.40 | 0.40 / 0.40 | 133.2 |
+| A down, release and mock cleanup | 3000 | 2.33 / 2.67 | 2.67 / 2.67 | 1112 |
+| Combat preview frame | 20000 | 0.25 / 0.25 | 0.30 / 0.30 | 0 |
+| Secure pulse | 10000 | 0.50 / 0.50 | 0.60 / 0.60 | 400 |
+
+Both runs showed zero new frames and 0.00 KiB net Lua growth after collection across 10,000 additional open/close cycles. Disabled and closed states had no addon OnUpdate. Enabled idle keeps a registered combat driver. Host timing excludes native driver costs, display, actual action execution and rendering. The live EUI-only comparison and end-to-end timing remain open.
+
 ## 1.0.0 readiness audit
 
 Static review of 0.11.5 (bc608ab). Local validation and simulated Lua tests passed. No live performance measurements or new combat results are implied.
@@ -130,4 +164,4 @@ Aim at a submenu entry, center the stick, then aim at a child icon. For multiple
 
 WoW reads the Lua file to display settings and provide `/meqd`. When disabled at login, no controller frames, hooks or gameplay events are initialized. Disabling mid-session stops input, event handling and secure sampling. Already installed hooks remain dormant until `/reload`. Disable the entire addon in WoW’s addon manager to prevent loading its settings too.
 
-If disabled, run `/meqd` once to enable controller support for this account. It stays enabled across reloads and logins. Run `/meqd` again to disable it immediately. Each eligible opening starts a fresh 20-second trial. Outside combat, open Quickdraw normally, aim and release the stick. Keeping the mouse still, tap A on a harmless action within 20 seconds. If the menu stays open, cancel with B. No profile edits are required. Unsupported or conflicting bindings skip the trial.
+If disabled, run `/meqd` once to enable controller support for this account. It stays enabled across reloads and logins. Run `/meqd` again to disable it immediately. Outside combat, a centered choice expires after 20 seconds of inactivity. Tilt again to resume. Outside combat, open Quickdraw normally, aim and release the stick. Keeping the mouse still, tap A on a harmless action within 20 seconds. If the menu stays open, cancel with B. No profile edits are required. Unsupported or conflicting bindings skip the trial.

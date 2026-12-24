@@ -25,6 +25,7 @@ local menuSeconds = 20
 -- Stick navigation uses radians and EUI's existing geometry. No binding,
 -- profile, action or frame ownership here. Secure handlers use degrees.
 local deadZone = 0.35
+local sampleInterval = 0.05
 local turn = 2 * math.pi
 
 local function arcSlot(theta, n, step, start, full)
@@ -458,7 +459,8 @@ local function sample()
     -- Expire stale choices, not the menu. A fresh tilt must paint a new
     -- highlight before confirmation can resume.
     if not active.combat then
-        if right.len >= deadZone then
+        active.tilted = right.len >= deadZone
+        if active.tilted then
             deadline = GetTime() + menuSeconds
             active.expired = nil
         elseif active.expired then
@@ -504,7 +506,7 @@ local function update(_, dt)
         end
     end
     elapsed = elapsed + dt
-    if elapsed < 0.05 then return end
+    if elapsed < sampleInterval then return end
     elapsed = 0
     if active.combat and active.secureAim then
         -- EUI may repaint the pointer without changing the secure selection.
@@ -517,9 +519,18 @@ local function update(_, dt)
     if not result then stop("no mapped state") end
 end
 
-local function onStick(self, stick)
+local function onStick(self, stick, _, _, length)
     if not active then return end
     if InCombatLockdown() then return stop("combat") end
+    -- Wake the next focused update on tilt or release. The mapped device
+    -- remains authoritative. Held input keeps the usual sampling cadence.
+    if stick == "Right" and length then
+        local tilted = length >= deadZone
+        if tilted ~= (active.tilted or false) then
+            active.tilted = tilted
+            elapsed = sampleInterval
+        end
+    end
     local pass = stick ~= "Right" and stick ~= "Camera" and stick ~= "Look"
     if not pcall(self.SetPropagateKeyboardInput, self, pass) then
         return stop("propagation unavailable")
