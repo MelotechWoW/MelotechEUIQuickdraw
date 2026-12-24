@@ -387,31 +387,8 @@ camera:SetScript("OnGamePadStick", function(_, stick)
 end)
 
 local combatOpening
--- Observe the binding after the map releases focus without polling while hidden.
-local watchedMap, resumeAfterMap, stop
-local function watchMapReturn(token)
-    local map = WorldMapFrame
-    if not map or not map:IsVisible() then return end
-    token.mapInterrupted = true
-    if watchedMap == map then return end
-    map:HookScript("OnHide", function()
-        local opening = combatOpening
-        if not opening or not opening.mapInterrupted then return end
-        opening.mapInterrupted = nil
-        C_Timer.After(0, function()
-            if opening ~= combatOpening or active then return end
-            local ok, resumed = pcall(resumeAfterMap, opening)
-            if not ok and active == opening then stop("map return failed") end
-            if not ok or not resumed then report("Quickdraw paused. Cancel with B.") end
-        end)
-    end)
-    watchedMap = map
-end
-
-stop = function(reason)
+local function stop(reason)
     if not active then return end
-    local token = active
-    local warn = active.combat and active.secureAim and (reason == "other window" or reason == "typing")
     active = false
     releaseSticks()
     pressedCell, pressedSlot = nil, nil
@@ -422,10 +399,6 @@ stop = function(reason)
     local restored = pcall(restorePointer)
     view, target, targetPalette, targetCell = nil, nil, nil, nil
     events:SetScript("OnUpdate", nil)
-    if warn then
-        report("Quickdraw paused. Avoid A until the highlight returns.")
-        pcall(watchMapReturn, token)
-    end
     if not InCombatLockdown() then
         if not cleared then report("Cancel cleanup failed.") end
         pcall(listener.EnableGamePadStick, listener, false)
@@ -482,11 +455,35 @@ local function expireSelection()
     report(active.combat and "Selection expired. Press B and reopen Quickdraw." or "Aim again to select an action.")
 end
 
+-- EUI's secure A can outlive another window taking gamepad focus. Keep
+-- the visible preview in sync, but yield the sticks until ownership returns.
+local function canResume(token)
+    if not InCombatLockdown() or token ~= combatOpening or findArc() ~= token.arc then return false end
+    local button, cancel = resolveRoutes(token.arc)
+    return button and button == token.button and GetBindingAction("PAD2", true) == cancel
+        and GetBindingAction("PAD1", true) == token.aRoute
+end
+
 local function update(_, dt)
     if movementDue or cameraDue then resetSequence() end
     local okFocus, reason = pcall(blocked, active and active.combat)
     if not okFocus then return stop("focus check failed") end
-    if reason then return stop(reason) end
+    if reason then
+        if not (active.combat and active.secureAim and (reason == "other window" or reason == "typing")) then
+            return stop(reason)
+        end
+        if not active.paused then
+            active.paused = true
+            releaseSticks()
+            report("Quickdraw paused. Close other windows before using A.")
+        end
+    elseif active.paused then
+        local ok, resume = pcall(canResume, active)
+        if ok and resume then
+            active.paused = nil
+            observer:Show()
+        end
+    end
 
     if active.expired and active.combat then return end
     -- In combat the protected handler owns confirmation and its sample
@@ -713,6 +710,10 @@ local selectDownUp = [[
     self:SetAttribute("aim", nil)
     local map = control:GetFrameRef("worldMap")
     if map and map:IsVisible() then return false end
+    for i = 1, (control:GetAttribute("focusCount") or 0) do
+        local frame = control:GetFrameRef("focus" .. i)
+        if frame and frame:IsVisible() then return false end
+    end
     local menu = self:GetFrameRef("menu")
     if not menu or not control:GetAttribute("ready") or not control:GetAttribute("allowA")
         or (control:GetAttribute("remaining") or 0) <= 0
@@ -821,6 +822,10 @@ local combatCancel = [[
     cancel:SetBindingClick(false, "PAD1", proxy, "RightButton")
 ]]
 
+-- Only reference existing protected panels. Do not load or protect other UI.
+local focusNames = {"GameMenuFrame","SettingsPanel","ContainerFrameCombinedBags","ContainerFrame1",
+    "CharacterFrame","SpellBookFrame","PlayerSpellsFrame","MerchantFrame","GossipFrame","QuestFrame"}
+local focusFrames = {}
 local function configureCombat()
     if InCombatLockdown() then return end
     -- Quickdraw still owns B if combat ended with its menu open.
@@ -845,6 +850,18 @@ local function configureCombat()
         SecureHandlerSetFrameRef(combatHeader, "worldMap", map)
         combatHeader:SetAttribute("mapGuard", true)
     end
+    local count = 0
+    for _, name in ipairs(focusNames) do
+        local frame = _G[name]
+        if frame and frame.IsProtected and frame:IsProtected() then
+            count = count + 1
+            if focusFrames[count] ~= frame then
+                SecureHandlerSetFrameRef(combatHeader, "focus" .. count, frame)
+                focusFrames[count] = frame
+            end
+        end
+    end
+    combatHeader:SetAttribute("focusCount", count)
     combatHeader:SetAttribute("cancelClick", api.CANCEL_BUTTON)
     combatHeader:SetAttribute("selectClick", api.CONFIRM_BUTTON)
     combatHeader:SetAttribute("allowA", api.CONFIRM_BUTTON == "RightButton" and GetBindingAction("PAD1", true) == "")
@@ -861,26 +878,6 @@ end
 
 local function refreshCombat()
     if not pcall(configureCombat) then report("Combat B setup unavailable.") end
-end
-
--- Observe EUI's actual routes after the secure click.
--- Native bindings may return when the map closes. Resume the original
--- opening only, using the same deadline and secure selection.
-resumeAfterMap = function(token)
-    if not enabled or not InCombatLockdown() or blocked(true) or GetTime() >= deadline then return end
-    local arc = findArc()
-    if not arc or arc ~= token.arc or token.secureAim:GetAttribute("palette") ~= arc:GetPaletteIndex() then return end
-    local button, cancel = resolveRoutes(arc)
-    if not button or button ~= token.button or GetBindingAction("PAD2", true) ~= cancel
-        or GetBindingAction("PAD1", true) ~= token.aRoute then return end
-    view, active = arc, token
-    elapsed = 0
-    preview()
-    resetSequence()
-    observer:Show()
-    events:SetScript("OnUpdate", update)
-    report("Combat preview resumed. Slot=" .. tostring(target))
-    return true
 end
 
 local function inspectCombat(token)
@@ -1074,6 +1071,7 @@ events:SetScript("OnEvent", function(_, event)
                 stop("combat ended without focus")
             else
                 -- Keep this preview and its original deadline. No mid-menu A binding.
+                active.paused = nil
                 active.combat = false
                 if pcall(acquire) then
                     report("Combat ended. Stick listener resumed.")

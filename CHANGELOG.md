@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- Keep the combat highlight synchronized across overlapping windows. Resume stick control only after the same menu and bindings return.
+- Reject combat confirmation while a registered protected panel is visible. Close Quickdraw before switching windows because unprotected panels can still receive overlapping input.
+
 ## 0.16.0
 
 - Check the right stick on the next focused frame when it leaves or returns to center outside combat. Holding a direction keeps the existing sampling rate.
