@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Melotech: EUI Quickdraw Gamepad Support
 ## IconTexture: Interface\AddOns\MelotechEUIQuickdraw\MelotechSmall.tga
-## Version: 0.9.6
+## Version: 0.10.0
 ## SavedVariables: MelotechEUIQuickdrawDB
 ## Notes: Use /meqd to toggle saved experimental controller support.
 ## OptionalDeps: EllesmereUIQuickdraw

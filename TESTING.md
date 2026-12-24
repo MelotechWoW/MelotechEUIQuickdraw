@@ -6,7 +6,8 @@
 - 0.9.3, 7ca8c6e — user reported faster response. Ten combat highlights spanned all three slots and ended on slot 1, which fired. Default cleared and bindings restored. No measured latency claim.
 - 0.9.4, 84c4d34 — two map interruptions released stick handling. The map was unprotected. A no longer routed to Quickdraw while the map was visible. Slot 2 remained retained in the first run. Both canceled with no slot and restored bindings.
 - 0.9.5, 2f8bead — four-slot combat ARC. Map redirected A. On closing the map, A returned with slot 2 retained and preview stopped. B canceled without execution, 35 samples recorded and bindings restored.
-- Pending 0.9.6 — verify restored highlight, camera suppression and steering after map close, then B cancel. Avoid A during the test.
+- 0.9.6, deb4e0d — four-slot combat ARC resumed on slot 2 after map closure, moved to 3 and 1, then canceled with no action.
+- Pending 0.10.0 — outside combat verify parent reveal, child selection, retention and B cleanup with the native ARC submenu. Verify native child confirmation separately.
 - Release blocker — simulated map focus stopped the visual listener but a latched menu still accepted secure A for the prior slot. No live action test requested. Close with B before switching focus.
 
 - 23 Dec 2026, 0.9.1 (bfec4cb). User confirmed combat A while holding aim. Menu 1 previewed and fired slot 1, closed, cleared the temporary default and restored PAD1, PAD2 and Escape. All 350 right-stick events had matching camera interceptions. Releasing the stick before pressing A remains unsupported.

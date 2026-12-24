@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0
+
+- Add out-of-combat steering for native Quickdraw ARC submenus. Use Quickdraw’s own child hit testing and filtered slot list.
+
 ## 0.9.6
 
 - Restore combat steering and display the secure selection after the map closes when the same menu regains focus and both bindings. Preserve the original timeout.

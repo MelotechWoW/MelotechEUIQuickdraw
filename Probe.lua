@@ -54,17 +54,69 @@ local function findArc()
     end
 end
 
+-- Arm only a verified native ARC claim, never a pointer-owned one.
+local observedButton, nest
+local function leaveNest()
+    if not nest or InCombatLockdown() then return end
+    local old = nest
+    nest = nil
+    if old.button:GetAttribute("eqdArmed") == old.key then
+        old.button:SetAttribute("eqdArmed", nil)
+        if old.view == view and menu:IsVisible() then view:UpdateNestShown(nil) end
+    end
+end
+
+local function validChild(slot)
+    if not nest or not slot or nest.view ~= view or observedButton ~= nest.button then return false end
+    local c = nest.claim
+    local _, claim = view:CellSlot(slot)
+    return claim == c and view.claims[nest.key] == c and view:ArmedClaim() == nest.key
+        and slot > c.base and slot <= c.base + c.n
+        and slot <= (observedButton:GetAttribute("eqdTotal") or 0)
+end
+
+local function showNest(slot)
+    local button = observedButton
+    if not button or InCombatLockdown() or not view.claims or not slot
+        or not view.HitTest or not view.ArmedClaim or not view.UpdateNestShown
+        or button:GetAttribute("eqdArmed") or not button:GetAttribute("eqdPal" .. slot) then return end
+    for key, c in ipairs(view.claims) do
+        if c.parent == slot and c.rows and #c.rows > 0 and c.n > 0 and c.base
+            and button:GetAttribute("eqdGBase" .. key) == c.base
+            and button:GetAttribute("eqdGNum" .. key) == c.n
+            and button:GetAttribute("eqdCRows" .. key) == #c.rows then
+            nest = {view=view, button=button, key=key, claim=c, reach=0}
+            button:SetAttribute("eqdArmed", key)
+            view:UpdateNestShown(slot)
+            report("Nest parent=" .. slot .. " children=" .. c.n .. " rings=" .. #c.rows)
+            return
+        end
+    end
+end
+
 local function aimedSlot(stick)
     local nextSlot
     -- Ignore the return spring and small drift while the thumb moves to A.
     -- Never carry a selection across menus or a changed slot assignment.
     if stick.len < 0.35 then
-        if target and view:GetPaletteIndex() == targetPalette and target <= view:ShownCount()
+        if target and view:GetPaletteIndex() == targetPalette and (target <= view:ShownCount() or validChild(target))
             and view:CellSlot(target) == targetCell and view:GetSelection() == target then
             local widget = view:GetSlotWidget(target)
             if widget and widget:IsVisible() then return target end
         end
         return nil
+    end
+    if nest and nest.entered and not active.combat then
+        if view:ArmedClaim() ~= nest.key or view.claims[nest.key] ~= nest.claim then return end
+        local rows = nest.claim.rows
+        local reach = math.max(nest.reach, stick.len)
+        local row = math.min(#rows, 1 + math.floor((reach - 0.35) * #rows / 0.65))
+        local index = view:HitTest(math.atan2(stick.x, stick.y), rows[row].radius)
+        if validChild(index) then
+            local widget = view:GetSlotWidget(index)
+            if widget and widget:IsVisible() then return index end
+        end
+        return
     end
     do
         local n = view:ShownCount()
@@ -94,7 +146,24 @@ local function preview(stick)
             if widget and widget:IsVisible() then nextSlot = retained end
         end
     else
+        if nest and not active.combat and stick.len < 0.35 then
+            nest.entered, nest.reach = true, 0
+        end
         nextSlot = aimedSlot(stick)
+        if not active.combat and observedButton then
+            if nest and not nest.entered and nextSlot ~= nest.claim.parent then leaveNest() end
+            if nest and nest.entered then
+                -- Keep the chosen ring while the stick springs back to center.
+                if stick.len >= 0.35 then nest.reach = math.max(nest.reach, stick.len) end
+                if not nextSlot and stick.len >= 0.35 then
+                    leaveNest()
+                    restorePointer()
+                    return
+                end
+            elseif not nest and nextSlot ~= target then
+                showNest(nextSlot)
+            end
+        end
     end
     if not nextSlot then
         restorePointer()
@@ -144,7 +213,7 @@ local function disarm()
         tostring(item.button:GetAttribute("eqdDefault")))
 end
 
-local observedButton, owner, pending
+local owner, pending
 local function releaseBindings()
     if not pending or InCombatLockdown() then return end
     -- Only this addon's private frame owns the temporary override.
@@ -314,6 +383,7 @@ stop = function(reason)
     listener:Hide()
     local button = observedButton
     observedButton = nil
+    if nest then pcall(leaveNest) end
     local restored = pcall(restorePointer)
     view, target, targetPalette, targetCell = nil, nil, nil, nil
     probe:SetScript("OnUpdate", nil)
@@ -771,7 +841,8 @@ local function dryCheck()
     end
     if button:GetAttribute("eqdDefault") ~= nil then return "Existing default preserved" end
     if button:GetAttribute("eqdShown") ~= view:ShownCount() or not targetCell
-        or button:GetAttribute("eqdPal" .. slot) or button:GetAttribute("eqdArmed") then
+        or button:GetAttribute("eqdPal" .. slot)
+        or ((button:GetAttribute("eqdArmed") or slot > view:ShownCount()) and not validChild(slot)) then
         return "Unsupported or changed layout"
     end
     return "Stick slot " .. slot .. " | " .. selectRoute, slot
@@ -832,6 +903,7 @@ probe:SetScript("OnEvent", function(_, event)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
+        if nest then pcall(leaveNest) end
         releaseSticks()
         if active and active.combat then
             local ok, reason = pcall(blocked)

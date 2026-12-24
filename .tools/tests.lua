@@ -94,7 +94,7 @@ local env = {
     EUIQuickdrawFrame=menu, SlashCmdList={},
     EUIQuickdrawButton1={GetAttribute=function(_,key) return attrs[key] end,
         SetAttribute=function(_,key,val)
-            assert((not combat or sandbox.executing) and key=="eqdDefault")
+            assert((not combat or sandbox.executing) and (key=="eqdDefault" or key=="eqdArmed"))
             attrs[key]=val
         end},
     EllesmereUI={_ModuleNS={EllesmereUIQuickdraw={
@@ -538,6 +538,50 @@ probe:OnEvent("UPDATE_BINDINGS")
 combat=true; latch(); idle(); combat=false
 prior=""
 probe:OnEvent("UPDATE_BINDINGS")
+-- Nested ARC. Quickdraw owns the displayed cell and hit test.
+local claim={parent=1,base=3,n=2,rows={{radius=100},{radius=150}}}
+view.claims={claim}
+local oldCell=view.CellSlot
+function view:CellSlot(i)
+    if i>3 then return i,claim end
+    return oldCell(self,i)
+end
+function view:ArmedClaim() return attrs.eqdArmed end
+function view:UpdateNestShown() self.openNest=attrs.eqdArmed end
+function view:HitTest(theta,radius)
+    assert(self.openNest==1)
+    if math.abs(theta)>1 then return 2 end
+    return radius==100 and 4 or 5
+end
+attrs.eqdPal1,attrs.eqdTotal,attrs.eqdGBase1,attrs.eqdGNum1,attrs.eqdCRows1=true,5,3,2,2
+open()
+local function aim(len)
+    stick.x,stick.y,stick.len=0,len,len
+    probe:OnUpdate(.1)
+end
+aim(1)
+assert(attrs.eqdArmed==1 and view.openNest==1 and not tapA())
+aim(0)
+aim(.5)
+assert(view.selected==4)
+aim(1)
+aim(.45)
+assert(view.selected==5)
+aim(0)
+assert(tapA()==5 and not attrs.eqdDefault)
+attrs.eqdTotal=4
+assert(not tapA())
+attrs.eqdTotal=5
+menu:Hide(); menu:OnHide(); tick()
+assert(not attrs.eqdArmed)
+idle()
+open()
+aim(1); aim(0)
+stick.x,stick.y,stick.len=1,0,1
+probe:OnUpdate(.1)
+assert(not attrs.eqdArmed and not tapA())
+menu:Hide(); menu:OnHide(); tick()
+idle()
 open()
 env.C_GamePad.GetDeviceMappedState=function() error("device gone") end
 probe:OnUpdate(.1)
