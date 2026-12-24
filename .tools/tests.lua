@@ -28,7 +28,7 @@ end
 
 local menu = frame()
 local view = {frame=menu}
-function view:GetPaletteIndex() return 1 end
+function view:GetPaletteIndex() return self.palette or 1 end
 function view:ShownCount() return 3 end
 function view:LayoutMode() return "ARC" end
 function view:ArcGeom() return math.pi * 2 / 3, 0, true end
@@ -200,7 +200,7 @@ local function tapA(beforeRelease, replacement)
     confirm:PreClick("RightButton",false)
     local slot
     if confirm.type then
-        assert(confirm.type=="click" and confirm.clickbutton==env.EUIQuickdrawButton1)
+        assert(confirm.type=="click" and confirm.clickbutton==env["EUIQuickdrawButton"..view:GetPaletteIndex()])
         slot=assert(attrs.eqdDefault)
         if replacement then attrs.eqdDefault=replacement end
     end
@@ -334,6 +334,44 @@ escape="TOGGLEGAMEMENU"
 menu:OnShow(); tick()
 idle()
 escape=route
+-- A route takeover between the two hardware edges must not fire.
+stick.x,stick.y,stick.len=0,1,1
+open()
+probe:OnUpdate(.1)
+local originalA=aRoute
+assert(not tapA(function() aRoute="OTHER" end))
+aRoute=originalA
+assert(not tapA(function() bound="OTHER" end))
+bound=route
+assert(not tapA(function() view.palette=2 end))
+view.palette=1
+assert(not tapA(function() now=now+21 end))
+idle()
+-- A second menu uses its own button, and never inherits a highlight.
+local firstAttrs,firstRoute,firstSelect=attrs,route,selectRoute
+attrs={eqdPalette=2,eqdMode="ANGULAR",eqdLatched=true,eqdShown=3,eqdConfirm="F9",eqdGX=100,eqdGY=100}
+rawset(env,"EUIQuickdrawButton2",{GetAttribute=function(_,k) return attrs[k] end,
+    SetAttribute=function(_,k,v) attrs[k]=v end})
+view.palette=2
+route,selectRoute="CLICK EUIQuickdrawButton2:MiddleButton","CLICK EUIQuickdrawButton2:RightButton"
+escape=route
+stick.len=0
+open()
+probe:OnUpdate(.1)
+assert(not tapA())
+stick.len=1
+probe:OnUpdate(.1)
+assert(tapA()==1 and not attrs.eqdDefault and not firstAttrs.eqdDefault)
+assert(not tapA(function() rawset(env,"GetCurrentKeyBoardFocus",function() return menu end) end))
+rawset(env,"GetCurrentKeyBoardFocus",nil)
+idle()
+attrs,route,selectRoute=firstAttrs,firstRoute,firstSelect
+escape,view.palette=route,1
+attrs.eqdDefault=2
+menu:OnShow(); tick()
+idle()
+assert(attrs.eqdDefault==2)
+attrs.eqdDefault=nil
 open()
 rawset(env,"WorldMapFrame",menu)
 probe:OnUpdate(.1)
@@ -519,8 +557,23 @@ tick()
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(input("Right") and camera.visible)
 assert(not header.retained and not edge(true) and not edge(false))
+stick.x,stick.y,stick.len=0,1,1
+driverTick()
+edge(true)
+assert(proxy.aim==1)
+bound,aRoute=nil,nil
+attrs.eqdDefault=2
+latch()
+assert(not header.palette and not header.retained and not proxy.aim and not aRoute)
+assert(attrs.eqdDefault==2 and bound==route)
+attrs.eqdDefault=nil
+latch()
+driverTick()
+edge(true)
 header.remaining=1
 driverTick()
+assert(not edge(false))
+stick.len=0
 driverTick()
 assert(not header.palette and not header.retained)
 probe:OnUpdate(.008)

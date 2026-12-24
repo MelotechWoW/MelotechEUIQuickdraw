@@ -680,6 +680,7 @@ local selectDownUp = [[
     if map and map:IsVisible() then return false end
     local menu = self:GetFrameRef("menu")
     if not menu or not control:GetAttribute("ready") or not control:GetAttribute("allowA")
+        or (control:GetAttribute("remaining") or 0) <= 0
         or button ~= "RightButton" or not SecureCmdOptionParse("[combat] yes")
         or not menu:GetAttribute("eqdLatched") or menu:GetAttribute("eqdMode") ~= "ANGULAR"
         or not menu:GetAttribute("eqdFull")
@@ -752,10 +753,21 @@ local combatCancel = [[
     if not down or not control:GetAttribute("ready") then return end
     -- Cancel and Select presses still have a latch until their release.
     if button == control:GetAttribute("cancelClick") or button == control:GetAttribute("selectClick") then return end
-    if not self:GetAttribute("eqdLatched") or self:GetAttribute("eqdMode") ~= "ANGULAR" then return end
-    if SecureCmdOptionParse("[combat] yes; no") ~= "yes" then return end
+    if not self:GetAttribute("eqdLatched") or SecureCmdOptionParse("[combat] yes; no") ~= "yes" then return end
+    -- A new opening invalidates the previous press even if this menu
+    -- has its own default or bindings and cannot take controller input.
+    local old = control:GetAttribute("palette")
+    if old then
+        local previous = control:GetFrameRef("select" .. old)
+        if previous then previous:SetAttribute("aim", nil) end
+        control:SetAttribute("palette", nil)
+        control:SetAttribute("branch", nil)
+        control:SetAttribute("retained", nil)
+    end
+    if self:GetAttribute("eqdMode") ~= "ANGULAR" then return end
     local selectKey = self:GetAttribute("eqdConfirm")
-    if not selectKey or selectKey == "PAD2" or self:GetAttribute("eqdCancelKey") == "PAD2" then return end
+    if not selectKey or selectKey == "" or selectKey == self:GetAttribute("eqdCancelKey")
+        or selectKey == "PAD2" or self:GetAttribute("eqdCancelKey") == "PAD2" then return end
     local cancel = self:GetFrameRef("cancel")
     local index = self:GetAttribute("eqdPalette")
     if not cancel or not index or cancel:GetAttribute("eqdOwner") ~= index then return end
@@ -844,6 +856,7 @@ local function inspectCombat(token)
     if not button then return report("Combat: native routes unverified.") end
     token.button = button
     if active or blocked(true) or GetBindingAction("PAD2", true) ~= cancelRoute then return end
+    if button:GetAttribute("eqdDefault") ~= nil then return report("Existing default preserved. B cancels.") end
     token.combat = true
     beginMenu(arc, token)
     resetSequence()
@@ -933,8 +946,10 @@ local function validateSelection()
     if targetPalette ~= view:GetPaletteIndex() or targetCell ~= view:CellSlot(slot) then
         return "Menu changed"
     end
-    local button = resolveRoutes()
-    if not button or button ~= observedButton then return "Route changed" end
+    local button, cancelRoute = resolveRoutes()
+    if not button or button ~= observedButton
+        or GetBindingAction("PAD1", true) ~= "CLICK MelotechEUIQuickdrawSelect:RightButton"
+        or GetBindingAction("PAD2", true) ~= cancelRoute then return "Route changed" end
     -- Mirror only the unmoved test from the installed EUI release snippet.
     -- Decline any existing default, cursor motion or changed layout.
     local stationary, snapX, snapY = pointerAtOrigin(button)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0
+
+- Recheck A and B bindings before confirming outside combat. Discard a previous combat selection when another menu opens, including menus with their own default action.
+- Stop combat confirmation when the secure sampling budget expires. Preserve the existing submenu aiming behavior.
+
 ## 0.14.0
 
 - Add experimental combat submenu navigation for full circular Quickdraw menus. Center the stick after highlighting the parent, then aim at a child and press A. B closes the whole menu.

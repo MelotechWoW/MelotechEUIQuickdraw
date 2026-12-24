@@ -10,11 +10,15 @@ Outside combat, open at Cursor with the mouse visible and stationary. Hold B bri
 
 In-game result (e74c183). The user reached all nine raid marker choices in combat. A applied the selected marker, B canceled normally, the camera stayed still and no errors were reported.
 
-- [ ] Refine aiming precision before 1.0.0. The user found lining up individual markers awkward. Retest all nine choices after adjustments.
+- [ ] Post-release backlog — refine aiming precision. The user found lining up individual markers awkward. Retest all nine choices after adjustments.
 
 With harmless actions in a full circular menu, enter combat and aim at the parent. Center the stick and sweep across each ring. Verify the selected child remains highlighted after centering, A fires only that child, B cancels and camera control returns. Check reopening, leaving the submenu and no selection on the parent. Compare the nine-child sweep with ordinary navigation.
 
 The secure handler matches eqdCAngle with the parent slot, validates eqdGBase, eqdGNum and eqdCR row data and sets eqdArmed. EUI owns child rendering and its native Select resolves the action. No ordinary Lua slot is passed into secure code.
+
+## 0.15.0 compatibility checks
+
+Simulated cases cover switching between two menus outside combat, a binding takeover, typing or timeout during A, reopening with a default in combat and exhausting the secure sample budget. Live verification pending. Use harmless actions. Test changing menus, interruption and recovery, and check for blocked actions or Lua errors. Combat focus changes on unprotected frames and wall-clock timing still require live review.
 
 ## Baseline and evidence
 
