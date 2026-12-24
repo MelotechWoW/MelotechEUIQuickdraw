@@ -6,7 +6,11 @@
 
 Outside combat, open at Cursor with the mouse visible and stationary. Hold B briefly and release. Reopen with the cursor visible, aim at a harmless action with the stick, release the stick and hold A briefly then release. Verify the highlighted action fires and controls return. Repeat at Fixed Position for comparison if needed.
 
-## Combat submenus (0.14.0, pending client verification)
+## Combat submenus (0.14.0)
+
+In-game result (e74c183). The user reached all nine raid marker choices in combat. A applied the selected marker, B canceled normally, the camera stayed still and no errors were reported.
+
+- [ ] Refine aiming precision before 1.0.0. The user found lining up individual markers awkward. Retest all nine choices after adjustments.
 
 With harmless actions in a full circular menu, enter combat and aim at the parent. Center the stick and sweep across each ring. Verify the selected child remains highlighted after centering, A fires only that child, B cancels and camera control returns. Check reopening, leaving the submenu and no selection on the parent. Compare the nine-child sweep with ordinary navigation.
 
