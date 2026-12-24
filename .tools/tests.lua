@@ -172,6 +172,39 @@ setmetatable(env, {__index=_G, __newindex=function(t,k,v)
     assert(k=="SLASH_MELOTECHEUIQUICKDRAW1" or k==addon.."DB", "Unexpected global "..k)
     rawset(t,k,v)
 end})
+-- Reload settings in a separate sandbox, including missing EUI and a
+-- combat login. Do not initialize live handlers until the login is safe.
+do
+    local function login(saved,locked)
+        local made,rows={},nil
+        local settings=setmetatable({RegisterAddOnCategory=function(c) rows=c end},{__index=env.Settings})
+        local isolated=setmetatable({
+            Settings=settings, SlashCmdList={}, MelotechEUIQuickdrawDB=saved,
+            EUIQuickdrawFrame=false, EllesmereUI=false, C_GamePad=false,
+            CreateFrame=function() local f=frame(); made[#made+1]=f; return f end,
+            InCombatLockdown=function() return locked end, print=noop,
+        },{__index=env})
+        isolated._G=isolated
+        setfenv(assert(loadfile("Probe.lua")),isolated)(addon,{})
+        local loginFrame=made[1]
+        loginFrame:OnEvent("PLAYER_LOGIN")
+        if locked then
+            assert(#made==1 and loginFrame.events.PLAYER_REGEN_ENABLED)
+            locked=false
+            loginFrame:OnEvent("PLAYER_REGEN_ENABLED")
+        end
+        return isolated.MelotechEUIQuickdrawDB,made,rows
+    end
+    local saved,made,rows=login({enabled=true,chat=true,cameraBuild={}},true)
+    assert(rows[1].get() and rows[2].get() and not saved.cameraBuild)
+    assert(#made>1 and not made[3].OnUpdate)
+    rows[1].set(false)
+    assert(not next(made[3].events))
+    local again,disabled=login(saved,false)
+    assert(not again.enabled and again.chat and #disabled==1)
+    local invalid,clean=login("invalid",false)
+    assert(not invalid.enabled and not invalid.chat and #clean==1)
+end
 local chunk = assert(loadfile("Probe.lua"))
 setfenv(chunk, env)(addon, {})
 assert(#frames==1)
@@ -214,6 +247,7 @@ local function idle()
     assert(not observer.visible and not camera.visible)
     assert(not probe.OnUpdate and not listener.visible and not bound and not aRoute)
 end
+local bench=os.getenv("MEQD_BENCH")=="1" and dofile(".tools/benchmark.lua")
 local function open()
     attrs.eqdLatched=true
     menu:Show()
@@ -407,6 +441,67 @@ assert(probe.OnUpdate and listener.visible)
 probe:OnEvent("PLAYER_LEAVING_WORLD")
 idle()
 probe:OnEvent("PLAYER_ENTERING_WORLD")
+do
+    local function close()
+        menu:Hide(); menu:OnHide(); tick()
+        idle()
+        assert(not driver and not next(pendingTimers))
+    end
+    local initial=#frames
+    local showHook,hideHook=menu.OnShow,menu.OnHide
+    for i=1,100 do
+        open()
+        probe:OnUpdate(.05)
+        enable.set(false)
+        assert(not sampler and not next(probe.events))
+        close()
+        enable.set(true)
+        assert(#frames==initial and sampler and menu.OnShow==showHook and menu.OnHide==hideHook)
+    end
+    local mode,count,widget=view.LayoutMode,view.ShownCount,view.GetSlotWidget
+    view.LayoutMode=function() return "GRID" end
+    menu:Show(); menu:OnShow(); tick(); idle()
+    view.LayoutMode=mode
+    view.ShownCount=function() return 0 end
+    menu:OnShow(); tick(); idle()
+    view.ShownCount=count
+    -- Close before the deferred binding callback and immediately reopen.
+    menu:OnShow(); menu:Hide(); menu:OnHide()
+    open()
+    probe:OnUpdate(.05)
+    assert(not tapA(function() view.GetSlotWidget=function() return nil end end))
+    view.GetSlotWidget=widget
+    assert(not tapA(function() cells[1]={} end))
+    cells[1]=nil
+    close()
+    for _,name in ipairs({"SettingsPanel","GameMenuFrame","MerchantFrame","CharacterFrame","ContainerFrame1"}) do
+        open()
+        probe:OnUpdate(.05)
+        assert(not tapA(function() rawset(env,name,menu) end))
+        rawset(env,name,nil)
+        close()
+    end
+    open()
+    probe:OnUpdate(.05)
+    assert(not tapA(function() probe:OnEvent("PLAYER_LOGOUT") end))
+    close()
+    local read=env.C_GamePad.GetDeviceMappedState
+    open()
+    env.C_GamePad.GetDeviceMappedState=function() return nil end
+    probe:OnUpdate(.05)
+    idle()
+    env.C_GamePad.GetDeviceMappedState=read
+    close()
+    -- A fixed-position menu must not borrow the hidden cursor fallback.
+    attrs.eqdFixed=true
+    open()
+    probe:OnUpdate(.05)
+    assert(not tapA(function() mouseVisible=false; x=150 end))
+    assert(attrs.eqdGX==100 and attrs.eqdGY==100 and not attrs.eqdDefault)
+    attrs.eqdFixed,mouseVisible,x=nil,true,100
+    close()
+    if bench then bench.ordinary(env,view,stick,probe,open,close,tapA,enable,frames,listener) end
+end
 open()
 probe:OnUpdate(.1)
 for i=1,5 do
@@ -553,6 +648,7 @@ stick.x,stick.y,stick.len=0,1,1
 driverTick()
 probe:OnUpdate(.1)
 assert(view.selected==1)
+if bench then bench.combat(probe,driverTick,header) end
 local originalRead=env.C_GamePad.GetDeviceMappedState
 local reads=0
 env.C_GamePad.GetDeviceMappedState=function() reads=reads+1; return originalRead() end
