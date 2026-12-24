@@ -127,7 +127,9 @@ local env = {
     EllesmereUI={_ModuleNS={EllesmereUIQuickdraw={
         _qdInternals={CONFIRM_BUTTON="RightButton", CANCEL_BUTTON="MiddleButton"}
     }}},
-    C_GamePad={GetDeviceMappedState=function()
+    IsCursorVisible=function() return true end,
+    C_GamePad={ButtonBindingToIndex=function(key) return key=="PAD1" and 0 or 1 end,
+        GetDeviceMappedState=function()
         return {buttons={false,true},sticks={{len=0},stick}}
     end}
 }
@@ -233,6 +235,10 @@ assert(not listener.pass)
 assert(bound==route)
 probe:OnUpdate(.1)
 assert(view.selected==1)
+assert(log[#log-1]:find("B held visible=true",1,true) or log[#log-2]:find("B held visible=true",1,true))
+local beforeHeld = #log
+probe:OnUpdate(.1)
+assert(#log==beforeHeld)
 assert(tapA()==1 and attrs.eqdDefault==nil)
 stick.x,stick.y=1,-.5
 tapA()

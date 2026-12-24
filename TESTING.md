@@ -1,5 +1,9 @@
 # Client acceptance
 
+## Visible cursor (pending client verification)
+
+Outside combat, open at Cursor with the mouse visible and stationary. Hold B briefly and release. Reopen with the cursor visible, aim at a harmless action with the stick, release the stick and hold A briefly then release. Compare the saved button routes and EUI results after reload. Repeat at Fixed Position for comparison if needed.
+
 ## Baseline and evidence
 
 - 23 Dec 2026, 0.9.2 (6b53dea). The user reported apparent success testing release before A. Three combat openings highlighted and fired slot 1 with 24, 9 and 8 secure samples. Each cleared the default and restored bindings. Stick position at button-down was not logged. The user confirmed A did nothing before aiming. Subsequent changes from slot 3 to 1 fired slot 1. Two cancellations fired no slot.

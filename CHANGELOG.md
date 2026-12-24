@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2
+
+- Trace cursor visibility, position mode and A/B routing during out-of-combat diagnosis. No changes to bindings or EUI settings.
+
 ## 0.11.1
 
 **Beta 1** — First beta for WoW Forever. Includes ARC navigation, retained combat selection, native A and B actions, out-of-combat submenus and gamepad-accessible settings.

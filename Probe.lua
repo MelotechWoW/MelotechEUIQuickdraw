@@ -281,6 +281,33 @@ local function resolveRoutes(arc)
     return button, name, api.CANCEL_BUTTON, selectRoute, cancelRoute, selectKey, cancelKey, api.CONFIRM_BUTTON
 end
 
+-- Record only the first mapped A/B press per opening, using the existing
+-- sample cadence. These observations never claim input or change cursor mode.
+local function traceCursor(phase)
+    report(phase .. " visible=" .. read(IsCursorVisible)
+        .. " padCursor=" .. read(IsGamePadCursorControlEnabled)
+        .. " shift=" .. read(IsShiftKeyDown) .. " ctrl=" .. read(IsControlKeyDown)
+        .. " alt=" .. read(IsAltKeyDown))
+end
+
+local function mappedIndex(key)
+    local index = tonumber(read(C_GamePad.ButtonBindingToIndex, key))
+    if index and index >= 0 then return index + 1 end
+end
+
+local function traceButtons(token, buttons)
+    if token.traceA and buttons[token.traceA] then
+        token.traceA = nil
+        traceCursor("A held")
+        bindings("A held")
+    end
+    if token.traceB and buttons[token.traceB] then
+        token.traceB = nil
+        traceCursor("B held")
+        bindings("B held")
+    end
+end
+
 local function installBindings()
     local button, name, cancelClick, selectRoute, route, selectKey, cancelKey, selectClick = resolveRoutes()
     if not button or selectClick ~= "RightButton" or handoff then return "Unverified EUI bindings" end
@@ -307,6 +334,12 @@ local function installBindings()
     if GetBindingAction("PAD1", true) ~= "CLICK MelotechEUIQuickdrawSelect:" .. selectClick then
         return "A route unavailable"
     end
+    active.traceA = mappedIndex("PAD1")
+    active.traceB = mappedIndex("PAD2")
+    report("Fixed=" .. read(button.GetAttribute, button, "eqdFixed")
+        .. " A/B=" .. tostring(active.traceA) .. "/" .. tostring(active.traceB)
+        .. " cursor clicks=" .. read(GetCVar, "GamePadCursorLeftClick")
+        .. "/" .. read(GetCVar, "GamePadCursorRightClick"))
     bindings("Open")
 end
 
@@ -474,6 +507,9 @@ local function sample()
     if not state or not state.sticks then return false end
     local right = state.sticks[2]
     if not right then return false end
+    if state.buttons and (active.traceA or active.traceB) then
+        pcall(traceButtons, active, state.buttons)
+    end
     peak = math.max(peak, right.len)
     preview(right)
     local left = state.sticks[1]
@@ -802,7 +838,7 @@ local function start()
         end)
         return
     end
-    report("Quickdraw opened for trial.")
+    traceCursor("Quickdraw opened")
     local ok, reason = pcall(blocked)
     if not ok then return report("Skipped (focus check failed).") end
     if reason then return report("Skipped (" .. reason .. ").") end
@@ -907,6 +943,7 @@ local function prepareSelect(click, down)
 end
 
 confirm:SetScript("PreClick", function(_, click, down)
+    if active and down then traceCursor("A received") end
     if not pcall(prepareSelect, click, down) then
         pcall(disarm)
         stop("select setup failed")
