@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.2
+
+- Temporary local diagnostics for camera control after expiry. Retain at most three menu summaries, with no action contents.
+
 ## 0.15.1
 
 - Keep camera suppression and B available when selection expires while Quickdraw still has focus. Follow the secure selection budget in combat.

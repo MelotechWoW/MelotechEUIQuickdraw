@@ -348,6 +348,14 @@ end
 
 local observer = stickFrame("BACKGROUND", true)
 local camera = stickFrame("TOOLTIP", false)
+-- Temporary beta trace. Keep only the last three openings, no frame history.
+local function traceOpening(session)
+    local db = MelotechEUIQuickdrawDB
+    local trace = {version=version, combat=not not session.combat, started=GetTime()}
+    db.previousCamera, db.lastCamera, db.camera = db.lastCamera, db.camera, trace
+    session.trace = trace
+end
+
 local movementDue, cameraDue
 local function resetSequence()
     movementDue, cameraDue = false, false
@@ -361,6 +369,7 @@ end
 
 observer:SetScript("OnGamePadStick", function(_, stick, _, _, length)
     if not active or not active.combat then return end
+    if active.expired and stick == "Right" and length and length > 0 then active.trace.right = true end
     if stick == "Left" then
         movementDue = true
     elseif stick == "Movement" then
@@ -377,8 +386,10 @@ end)
 camera:SetScript("OnGamePadStick", function(_, stick)
     if not active or not active.combat then return resetSequence() end
     if stick == "Camera" then
+        if active.expired then active.trace.caught = true end
         resetSequence()
     elseif stick == "Movement" or stick == "Left" then
+        active.trace.orderMismatch = GetTime() - active.trace.started
         -- Unexpected ordering. Give movement priority for this opening.
         releaseSticks()
         report("Combat stick order mismatch.")
@@ -410,6 +421,9 @@ end
 stop = function(reason)
     if not active then return end
     local token = active
+    token.trace.stop = reason
+    token.trace.duration = GetTime() - token.trace.started
+    token.trace.visibleAtStop = menu:IsVisible()
     local warn = active.combat and active.secureAim and (reason == "other window" or reason == "typing")
     active = false
     releaseSticks()
@@ -464,6 +478,9 @@ end
 local function expireSelection()
     if active.expired then return end
     active.expired = true
+    active.trace.expired = GetTime() - active.trace.started
+    active.trace.listener = listener:IsVisible()
+    active.trace.observer = observer:IsVisible()
     pressedCell, pressedSlot = nil, nil
     if nest then pcall(leaveNest) end
     pcall(restorePointer)
@@ -506,12 +523,16 @@ local function update(_, dt)
     if not result then stop("no mapped state") end
 end
 
-local function onStick(self, stick)
+local function onStick(self, stick, _, _, length)
     if not active then return end
     if InCombatLockdown() then return stop("combat") end
     local pass = stick ~= "Right" and stick ~= "Camera" and stick ~= "Look"
     if not pcall(self.SetPropagateKeyboardInput, self, pass) then
         return stop("propagation unavailable")
+    end
+    if active.expired and length and length > 0 then
+        if stick == "Right" then active.trace.right = true end
+        if stick == "Camera" then active.trace.caught = true end
     end
 end
 
@@ -526,6 +547,7 @@ local function beginMenu(arc, session)
     view = arc
     elapsed = 0
     deadline = GetTime() + menuSeconds
+    traceOpening(session)
     active = session
     events:SetScript("OnUpdate", update)
     C_Timer.After(menuSeconds, function()
@@ -1055,6 +1077,7 @@ events:SetScript("OnEvent", function(_, event)
                 stop("combat ended without focus")
             else
                 -- Keep this preview and its original deadline. No mid-menu A binding.
+                active.trace.combatEnded = GetTime() - active.trace.started
                 active.combat = false
                 if pcall(acquire) then
                     report("Combat ended. Stick listener resumed.")
