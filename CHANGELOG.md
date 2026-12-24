@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- Make every row of an ARC submenu reachable at full stick tilt by ordering children by angle. Leave single-row hit testing unchanged.
+
 ## 0.10.0
 
 - Add out-of-combat steering for native Quickdraw ARC submenus. Use Quickdraw’s own child hit testing and filtered slot list.

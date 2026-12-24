@@ -75,6 +75,25 @@ local function validChild(slot)
         and slot <= (observedButton:GetAttribute("eqdTotal") or 0)
 end
 
+-- Project concentric rows onto one angular sweep. Compute once on entry.
+-- Use each native icon center for the hit test, including overlapping angles.
+local function buildSweep(c)
+    local sweep = {}
+    local span = c.n * math.rad(12)
+    for _, row in ipairs(c.rows) do span = math.max(span, row.n * row.step) end
+    for j = 1, c.n do
+        local radius, theta = view:ChildRingPos(c, j)
+        if not radius or not theta then return end
+        sweep[j] = {radius=radius, theta=theta, index=c.base+j,
+            offset=(theta - c.angle + math.pi) % (2*math.pi) - math.pi}
+    end
+    table.sort(sweep, function(a,b)
+        if a.offset == b.offset then return a.index < b.index end
+        return a.offset < b.offset
+    end)
+    return sweep, math.min(span, 2*math.pi)
+end
+
 local function showNest(slot)
     local button = observedButton
     if not button or InCombatLockdown() or not view.claims or not slot
@@ -85,7 +104,7 @@ local function showNest(slot)
             and button:GetAttribute("eqdGBase" .. key) == c.base
             and button:GetAttribute("eqdGNum" .. key) == c.n
             and button:GetAttribute("eqdCRows" .. key) == #c.rows then
-            nest = {view=view, button=button, key=key, claim=c, reach=0}
+            nest = {view=view, button=button, key=key, claim=c}
             button:SetAttribute("eqdArmed", key)
             view:UpdateNestShown(slot)
             report("Nest parent=" .. slot .. " children=" .. c.n .. " rings=" .. #c.rows)
@@ -108,10 +127,18 @@ local function aimedSlot(stick)
     end
     if nest and nest.entered and not active.combat then
         if view:ArmedClaim() ~= nest.key or view.claims[nest.key] ~= nest.claim then return end
-        local rows = nest.claim.rows
-        local reach = math.max(nest.reach, stick.len)
-        local row = math.min(#rows, 1 + math.floor((reach - 0.35) * #rows / 0.65))
-        local index = view:HitTest(math.atan2(stick.x, stick.y), rows[row].radius)
+        local c, theta = nest.claim, math.atan2(stick.x, stick.y)
+        local index
+        if #c.rows == 1 then
+            index = view:HitTest(theta, c.rows[1].radius)
+        elseif nest.sweep then
+            local offset = (theta - c.angle + math.pi) % (2*math.pi) - math.pi
+            if math.abs(offset) > math.max(math.pi/2, nest.span/2) then return end
+            local pos = 1 + math.floor((offset / nest.span + 0.5) * c.n)
+            local item = nest.sweep[math.max(1, math.min(pos, c.n))]
+            index = view:HitTest(item.theta, item.radius)
+            if index ~= item.index then return end
+        end
         if validChild(index) then
             local widget = view:GetSlotWidget(index)
             if widget and widget:IsVisible() then return index end
@@ -146,15 +173,17 @@ local function preview(stick)
             if widget and widget:IsVisible() then nextSlot = retained end
         end
     else
-        if nest and not active.combat and stick.len < 0.35 then
-            nest.entered, nest.reach = true, 0
+        if nest and not nest.entered and not active.combat and stick.len < 0.35 then
+            nest.entered = true
+            local c = nest.claim
+            if #c.rows > 1 and c.angle and view.ChildRingPos then
+                nest.sweep, nest.span = buildSweep(c)
+            end
         end
         nextSlot = aimedSlot(stick)
         if not active.combat and observedButton then
             if nest and not nest.entered and nextSlot ~= nest.claim.parent then leaveNest() end
             if nest and nest.entered then
-                -- Keep the chosen ring while the stick springs back to center.
-                if stick.len >= 0.35 then nest.reach = math.max(nest.reach, stick.len) end
                 if not nextSlot and stick.len >= 0.35 then
                     leaveNest()
                     restorePointer()

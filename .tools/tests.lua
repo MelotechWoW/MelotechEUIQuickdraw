@@ -539,7 +539,12 @@ combat=true; latch(); idle(); combat=false
 prior=""
 probe:OnEvent("UPDATE_BINDINGS")
 -- Nested ARC. Quickdraw owns the displayed cell and hit test.
-local claim={parent=1,base=3,n=2,rows={{radius=100},{radius=150}}}
+local claim={parent=1,angle=0,base=3,n=2,rows={{radius=100,n=1,step=.2},{radius=150,n=1,step=.2}}}
+function view:ChildRingPos(c,j)
+    local row=j<=c.rows[1].n and c.rows[1] or c.rows[2]
+    local k=row==c.rows[1] and j or j-c.rows[1].n
+    return row.radius,c.angle+(k-(row.n+1)/2)*row.step
+end
 view.claims={claim}
 local oldCell=view.CellSlot
 function view:CellSlot(i)
@@ -562,10 +567,15 @@ end
 aim(1)
 assert(attrs.eqdArmed==1 and view.openNest==1 and not tapA())
 aim(0)
-aim(.5)
+local function steer(deg,len)
+    stick.len=len or 1
+    stick.x,stick.y=math.sin(math.rad(deg))*stick.len,math.cos(math.rad(deg))*stick.len
+    probe:OnUpdate(.1)
+end
+steer(-6)
 assert(view.selected==4)
-aim(1)
-aim(.45)
+steer(6)
+steer(6,.45)
 assert(view.selected==5)
 aim(0)
 assert(tapA()==5 and not attrs.eqdDefault)
@@ -577,9 +587,27 @@ assert(not attrs.eqdArmed)
 idle()
 open()
 aim(1); aim(0)
-stick.x,stick.y,stick.len=1,0,1
-probe:OnUpdate(.1)
+steer(180)
 assert(not attrs.eqdArmed and not tapA())
+menu:Hide(); menu:OnHide(); tick()
+-- A seven-plus-two layout, including icons left and right of the angle seam.
+claim.n,claim.angle=9,math.pi
+claim.rows={{radius=100,n=7,step=.2},{radius=150,n=2,step=.18}}
+attrs.eqdGNum1,attrs.eqdTotal=9,12
+function view:HitTest(theta,radius)
+    for j=1,claim.n do
+        local r,a=self:ChildRingPos(claim,j)
+        if r==radius and theta==a then return claim.base+j end
+    end
+end
+open()
+aim(1); aim(0)
+for i,expected in ipairs({4,5,6,11,7,12,8,9,10}) do
+    steer(180+(i-5)*12)
+    assert(view.selected==expected and tapA()==expected)
+    aim(0)
+    assert(view.selected==expected and tapA()==expected)
+end
 menu:Hide(); menu:OnHide(); tick()
 idle()
 open()

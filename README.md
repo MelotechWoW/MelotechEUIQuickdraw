@@ -8,7 +8,7 @@ For toggled ARC menus opened in combat, B uses Quickdraw’s native Cancel butto
 
 ## Nested ARC menus outside combat
 
-Aim at a submenu entry, center the stick, then aim at a child icon. For multiple rings, tilt partway for inner rings or farther for outer rings. Center again to retain the child. B closes Quickdraw. A delegates a verified child to native Select. This uses Quickdraw's internal eqdArmed attribute, claim geometry and HitTest. Combat submenu support is pending.
+Aim at a submenu entry, center the stick, then aim at a child icon. For multiple rings, sweep at full tilt across the submenu. All children share one sweep in angular order, with wider aiming zones for closely spaced icons. Center again to retain the child. B closes Quickdraw. A delegates a verified child to native Select. This uses Quickdraw's internal eqdArmed attribute, claim geometry and HitTest. Combat submenu support is pending.
 
 ## Try the current diagnostic
 
