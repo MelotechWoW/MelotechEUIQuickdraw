@@ -48,18 +48,24 @@ local function tick()
     pendingTimers={}
     for _,cb in ipairs(queue) do cb() end
 end
-local camera, changes, protected = "2", 0, false
+local camera, vertical, changes, protected, clamp = "2", "3", 0, false, false
+local function speed(key)
+    if key=="GamePadCameraYawSpeed" then return camera end
+    assert(key=="GamePadCameraPitchSpeed")
+    return vertical
+end
 local env = {
     C_CVar={
-        GetCVarInfo=function() return camera,"2",false,false,false,protected,false end,
-        GetCVar=function() return camera end,
+        GetCVarInfo=function(key) return speed(key),"2",false,false,false,protected,false end,
+        GetCVar=speed,
         SetTempCVar=function(key,value)
-            assert(key=="GamePadCameraStick" and value=="0" and combat and camera=="2")
-            changes, camera=changes+1,value
+            assert(value=="0" and combat and speed(key)~="0")
+            if key=="GamePadCameraYawSpeed" then camera=value else vertical=clamp and "1" or value end
+            changes=changes+1
         end,
         RemoveTempCVar=function(key)
-            assert(key=="GamePadCameraStick" and camera=="0")
-            changes, camera=changes+1,"2"
+            if key=="GamePadCameraYawSpeed" then camera="2" else vertical="3" end
+            changes=changes+1
         end,
     },
     UIParent={GetEffectiveScale=function() return 1 end},
@@ -295,7 +301,7 @@ menu:Show()
 latch()
 menu:OnShow(); tick()
 assert(bound==route and not aRoute and not listener.visible)
-assert(camera=="0" and probe.OnUpdate and not confirm.type)
+assert(camera=="0" and vertical=="0" and probe.OnUpdate and not confirm.type)
 stick.x,stick.y,stick.len=0,1,1
 probe:OnUpdate(.1)
 assert(view.selected==1)
@@ -313,22 +319,28 @@ bound=nil -- EUI's cancel owner clears all menu bindings.
 attrs.eqdWhy="escaped"
 menu:Hide(); menu:OnHide()
 assert(log[#log]:find("Combat close reason=escaped",1,true))
-assert(camera=="2" and changes==2)
+assert(camera=="2" and changes==4)
 idle()
 tick()
 protected=true
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(probe.OnUpdate and camera=="2")
 timers[20]()
-assert(changes==2 and not probe.OnUpdate)
+assert(changes==4 and not probe.OnUpdate)
 bound=nil
 menu:Hide(); menu:OnHide(); tick()
 protected=false
+clamp=true
+menu:Show(); latch(); menu:OnShow(); tick()
+assert(camera=="2" and vertical=="3" and changes==8)
+bound=nil
+menu:Hide(); menu:OnHide(); tick()
+clamp=false
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(camera=="0")
 camera="1"
 timers[20]()
-assert(camera=="1" and changes==3)
+assert(camera=="1" and vertical=="3" and changes==11)
 bound=nil
 menu:Hide(); menu:OnHide(); tick()
 camera="2"

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.4
+
+- Test temporary gamepad yaw and pitch speeds as a pair during combat preview. Log baseline, aim and release values.
+
 ## 0.8.3
 
 - Replace cursor requests with a scoped temporary camera-stick mapping during combat preview. Skip unsupported, locked and secure settings.

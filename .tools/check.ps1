@@ -68,8 +68,8 @@ if ([regex]::Matches($lua, [regex]::Escape($reviewed)).Count -ne 1 -or
     throw 'Review temporary cancel ownership and cleanup'
 }
 $lua = $lua.Replace($reviewed, '')
-# Only the temporary combat camera mapping and matching removal are reviewed.
-foreach ($call in @('C_CVar.SetTempCVar("GamePadCameraStick", "0")','C_CVar.RemoveTempCVar("GamePadCameraStick")')) {
+# Only the temporary combat camera speeds and matching removal are reviewed.
+foreach ($call in @('C_CVar.SetTempCVar("GamePadCameraYawSpeed", "0")','C_CVar.RemoveTempCVar("GamePadCameraYawSpeed")','C_CVar.SetTempCVar("GamePadCameraPitchSpeed", "0")','C_CVar.RemoveTempCVar("GamePadCameraPitchSpeed")')) {
     if ([regex]::Matches($lua, [regex]::Escape($call)).Count -ne 1) { throw 'Review temporary camera control' }
     $lua = $lua.Replace($call, '')
 }

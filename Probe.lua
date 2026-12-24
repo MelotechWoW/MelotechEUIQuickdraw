@@ -197,41 +197,62 @@ local function installBindings()
     bindings("Open")
 end
 
--- Temporary layer only. Never rewrite the user's saved stick mapping.
-local cameraKey, cameraOwned = "GamePadCameraStick", false
-local function cameraOff(value)
-    return value == "0" or value == "None"
+-- Use only the temporary layer. Validate both axes before touching either.
+local yaw, pitch = "GamePadCameraYawSpeed", "GamePadCameraPitchSpeed"
+local axes = { yaw, pitch }
+local owned = {}
+local function speeds()
+    return read(C_CVar and C_CVar.GetCVar, yaw) .. "/" .. read(C_CVar and C_CVar.GetCVar, pitch)
 end
 
-local function releaseCamera()
-    if not cameraOwned then return end
-    local current = read(C_CVar.GetCVar, cameraKey)
-    if cameraOff(current) or current == "unknown" then
-        local ok = pcall(function() C_CVar.RemoveTempCVar("GamePadCameraStick") end)
-        current = read(C_CVar.GetCVar, cameraKey)
-        cameraOwned = not ok or cameraOff(current)
-        report("Camera after release=" .. current, cameraOwned)
-    else
-        cameraOwned = false
-        report("Camera mapping changed; left intact.")
+local function releaseCamera(clamped)
+    if not next(owned) then return end
+    for _, key in ipairs(axes) do
+        if owned[key] then
+            local current = read(C_CVar.GetCVar, key)
+            if key ~= clamped and tonumber(current) and tonumber(current) ~= 0 then
+                report(key .. " changed externally; left intact.")
+                owned[key] = nil
+            else
+                local ok = pcall(function()
+                    if key == yaw then C_CVar.RemoveTempCVar("GamePadCameraYawSpeed")
+                    else C_CVar.RemoveTempCVar("GamePadCameraPitchSpeed") end
+                end)
+                if ok and tonumber(read(C_CVar.GetCVar, key)) ~= 0 then owned[key] = nil end
+            end
+        end
     end
+    report("Camera release yaw/pitch=" .. speeds(), next(owned) ~= nil)
 end
 
 local function acquireCamera()
-    if cameraOwned or not C_CVar or not C_CVar.GetCVarInfo or not C_CVar.GetCVar
+    if next(owned) or not C_CVar or not C_CVar.GetCVarInfo or not C_CVar.GetCVar
         or not C_CVar.SetTempCVar or not C_CVar.RemoveTempCVar then
         return report("Temporary camera control unavailable.")
     end
-    local valid, value, _, _, _, locked, secure, readonly = pcall(C_CVar.GetCVarInfo, cameraKey)
-    report("Camera stick=" .. tostring(value) .. " locked=" .. tostring(locked)
-        .. " secure=" .. tostring(secure) .. " readonly=" .. tostring(readonly))
-    if not valid or locked ~= false or secure ~= false or readonly ~= false
-        or (value ~= "2" and value ~= "Right") then return end
-    cameraOwned = true
-    local ok = pcall(function() C_CVar.SetTempCVar("GamePadCameraStick", "0") end)
-    local current = read(C_CVar.GetCVar, cameraKey)
-    report("Temporary camera stick=" .. current .. " request=" .. tostring(ok))
-    if not ok or not cameraOff(current) then releaseCamera() end
+    report("Camera baseline yaw/pitch=" .. speeds())
+    for _, key in ipairs(axes) do
+        local valid, value, _, _, _, locked, secure, readonly = pcall(C_CVar.GetCVarInfo, key)
+        if not valid or locked ~= false or secure ~= false or readonly ~= false
+            or not tonumber(value) or tonumber(value) <= 0 then
+            return report("Skipped " .. key .. " locked=" .. tostring(locked)
+                .. " secure=" .. tostring(secure) .. " readonly=" .. tostring(readonly))
+        end
+    end
+    for _, key in ipairs(axes) do
+        owned[key] = true
+        local ok = pcall(function()
+            if key == yaw then C_CVar.SetTempCVar("GamePadCameraYawSpeed", "0")
+            else C_CVar.SetTempCVar("GamePadCameraPitchSpeed", "0") end
+        end)
+        local current = read(C_CVar.GetCVar, key)
+        if not ok or tonumber(current) ~= 0 then
+            report(key .. " request=" .. tostring(ok) .. " result=" .. current)
+            -- A client may clamp the temporary value to a nonzero minimum.
+            return releaseCamera(ok and key)
+        end
+    end
+    report("Temporary yaw/pitch=" .. speeds())
 end
 
 local function stop(reason)
@@ -297,8 +318,10 @@ local function sample()
     if not right then return false end
     if active.combat and right.len >= 0.35 and not active.aimLogged then
         active.aimLogged = true
-        report("Combat aim camera stick=" .. read(C_CVar and C_CVar.GetCVar, cameraKey))
+        report("Combat aim yaw/pitch=" .. speeds())
     end
+    if active.combat and next(owned) and (tonumber(read(C_CVar.GetCVar, yaw)) ~= 0
+        or tonumber(read(C_CVar.GetCVar, pitch)) ~= 0) then releaseCamera() end
     peak = math.max(peak, right.len)
     preview(right)
     local left = state.sticks[1]
