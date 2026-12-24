@@ -18,7 +18,9 @@ The secure handler matches eqdCAngle with the parent slot, validates eqdGBase, e
 
 ## 0.15.0 compatibility checks
 
-Simulated cases cover switching between two menus outside combat, a binding takeover, typing or timeout during A, reopening with a default in combat and exhausting the secure sample budget. Live verification pending. Use harmless actions. Test changing menus, interruption and recovery, and check for blocked actions or Lua errors. Combat focus changes on unprotected frames and wall-clock timing still require live review.
+In-game pass (fcbf072). The user opened the world map with an action highlighted, closed the map and reopened Quickdraw both in and out of combat. No unexpected action fired. A and B worked normally after reopening, with no reported errors.
+
+Simulated cases cover switching between two menus outside combat, a binding takeover, typing or timeout during A, reopening with a default in combat and exhausting the secure sample budget. These simulated cases still need live verification. Use harmless actions. Test changing menus, interruption and recovery, and check for blocked actions or Lua errors. Combat focus changes on unprotected frames and wall-clock timing still require live review.
 
 ## Baseline and evidence
 
