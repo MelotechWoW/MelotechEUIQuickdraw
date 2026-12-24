@@ -596,21 +596,47 @@ assert(not header.palette and not header.retained and not proxy.aim and not aRou
 assert(attrs.eqdDefault==2 and bound==route)
 attrs.eqdDefault=nil
 latch()
-driverTick()
-edge(true)
-header.remaining=1
-driverTick()
-assert(not edge(false))
-stick.len=0
-driverTick()
-assert(not header.palette and not header.retained)
-probe:OnUpdate(.008)
-assert(observer.visible and probe.OnUpdate and not edge(true) and not edge(false))
-probe:OnUpdate(.1)
-assert(input("Right") and not input("Camera") and bound==route)
-assert(input("Left") and input("Movement"))
-bound,aRoute=nil,nil
-menu:Hide(); menu:OnHide(); tick()
+-- Run the full combat budget without altering remaining or waiting in-game.
+-- Model 60 frames/s and one secure pulse per 12 frames for 25 seconds.
+do
+    local start=now
+    assert(header.remaining==90)
+    for frameNumber=1,1500 do
+        now=start+frameNumber/60
+        if frameNumber%12==0 then driverTick() end
+        probe:OnUpdate(1/60)
+        if frameNumber==12 then
+            assert(view.selected==1 and header.retained==1)
+            stick.len=0
+        elseif frameNumber==89*12 then
+            assert(header.remaining==1 and view.selected==1)
+            edge(true)
+            assert(proxy.aim==1)
+        elseif frameNumber==90*12 then
+            assert(header.remaining==0 and not edge(false))
+        elseif frameNumber>=91*12 then
+            assert(not header.palette and not header.retained and not view.selected)
+        end
+        assert(observer.visible and probe.OnUpdate and bound==route and not attrs.eqdDefault)
+    end
+    stick.x,stick.y,stick.len=1,0,1
+    assert(input("Left") and input("Right") and input("Movement"))
+    assert(not input("Camera") and not camera.visible)
+    driverTick(); probe:OnUpdate(.01)
+    assert(not edge(true) and not edge(false) and not header.retained)
+    assert(bound==route and not attrs.eqdDefault)
+    -- B goes to EUI. Exercise our wrapper, then model EUI's native teardown.
+    getfenv(latch).button="MiddleButton"
+    latch()
+    assert(not header.palette and not header.retained)
+    getfenv(latch).button="LeftButton"
+    attrs.eqdLatched=nil
+    bound,aRoute=nil,nil
+    menu:Hide(); menu:OnHide(); tick()
+    idle()
+    attrs.eqdLatched=1
+    stick.len=0
+end
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(input("Right") and camera.visible)
 camera:OnGamePadStick("Movement")

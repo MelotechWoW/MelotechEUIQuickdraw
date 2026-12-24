@@ -28,6 +28,8 @@ On 0.15.0 and 0.15.1 the user observed no unintended action but camera rotation 
 
 0.15.3 live trace showed a 47.425 second opening outside combat. Selection expired at 20.003 seconds. Both stick and camera events reached the listener afterward. Delivery alone does not verify suppression. In 0.15.4 (dc17dab), the user reported that the out-of-combat 25-second retest passed. Highlighting resumed, the camera stayed stationary and B closed the menu. Combat expiry uses a separate secure budget and still needs live verification.
 
+Automated combat expiry regression (0.15.4). The Lua harness advances 1,500 simulated frames with a secure pulse every 12 frames. It runs all 90 samples, holds A across expiry, checks movement and camera routing after 25 simulated seconds, verifies the B binding and checks idle state after mocked EUI closure. Passed. The cadence is a test input. Native camera behavior and EUI teardown are not measured by this simulation. No timed manual combat encounter is required.
+
 ## Baseline and evidence
 
 - 0.13.0 (309f2fd). User confirmed existing behavior passed in game.
