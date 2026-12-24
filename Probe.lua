@@ -8,7 +8,7 @@ local listener = CreateFrame("Frame", nil, UIParent)
 listener:Hide()
 listener:SetSize(1, 1)
 listener:SetPoint("CENTER")
-local probe = CreateFrame("Frame")
+local events = CreateFrame("Frame")
 local deadline
 local menu, enabled, active
 local elapsed
@@ -21,6 +21,66 @@ end
 -- SetSelection paints the preview. Secure confirmation still uses the cursor.
 local view, target, targetPalette, targetCell
 local menuSeconds = 20
+
+-- Stick navigation uses radians and EUI's existing geometry. No binding,
+-- profile, action or frame ownership here. Secure handlers use degrees.
+local deadZone = 0.35
+local turn = 2 * math.pi
+
+local function arcSlot(theta, n, step, start, full)
+    if n < 1 then return end
+    if n == 1 or step <= 0 then return 1 end
+    local offset = (theta - start + step / 2) % turn
+    local index = math.floor(offset / step) + 1
+    if index <= n then return index end
+    if full then return 1 end
+end
+
+local function angleOffset(theta, center)
+    return (theta - center + math.pi) % turn - math.pi
+end
+
+-- Project concentric rows onto one angular sweep. Compute once on entry.
+-- Use each native icon center for the hit test, including overlapping angles.
+local function buildSweep(geometry, c)
+    local sweep = {}
+    local span = c.n * math.rad(12)
+    for _, row in ipairs(c.rows) do span = math.max(span, row.n * row.step) end
+    for j = 1, c.n do
+        local radius, theta = geometry:ChildRingPos(c, j)
+        if not radius or not theta then return end
+        sweep[j] = {radius=radius, theta=theta, index=c.base+j,
+            offset=angleOffset(theta, c.angle)}
+    end
+    table.sort(sweep, function(a,b)
+        if a.offset == b.offset then return a.index < b.index end
+        return a.offset < b.offset
+    end)
+    return sweep, math.min(span, turn)
+end
+
+local function childSlot(geometry, branch, theta)
+    local c = branch.claim
+    if #c.rows == 1 then return geometry:HitTest(theta, c.rows[1].radius) end
+    if not branch.sweep then return end
+    local offset = angleOffset(theta, c.angle)
+    if math.abs(offset) > math.max(math.pi/2, branch.span/2) then return end
+    local pos = 1 + math.floor((offset / branch.span + 0.5) * c.n)
+    local item = branch.sweep[math.max(1, math.min(pos, c.n))]
+    if geometry:HitTest(item.theta, item.radius) == item.index then return item.index end
+end
+
+-- Resolve on demand so module initialization and menu rebuilds remain EUI-owned.
+local function quickdrawAPI()
+    local registry = EllesmereUI and EllesmereUI._ModuleNS
+    local module = registry and registry.EllesmereUIQuickdraw
+    return module and module._qdInternals
+end
+
+local function visibleSlot(index)
+    local widget = index and view:GetSlotWidget(index)
+    if widget and widget:IsVisible() then return index end
+end
 
 local function restorePointer()
     if target and view and menu:IsVisible() and view:GetSelection() == target then
@@ -60,25 +120,6 @@ local function validChild(slot)
     return claim == c and view.claims[nest.key] == c and view:ArmedClaim() == nest.key
         and slot > c.base and slot <= c.base + c.n
         and slot <= (observedButton:GetAttribute("eqdTotal") or 0)
-end
-
--- Project concentric rows onto one angular sweep. Compute once on entry.
--- Use each native icon center for the hit test, including overlapping angles.
-local function buildSweep(c)
-    local sweep = {}
-    local span = c.n * math.rad(12)
-    for _, row in ipairs(c.rows) do span = math.max(span, row.n * row.step) end
-    for j = 1, c.n do
-        local radius, theta = view:ChildRingPos(c, j)
-        if not radius or not theta then return end
-        sweep[j] = {radius=radius, theta=theta, index=c.base+j,
-            offset=(theta - c.angle + math.pi) % (2*math.pi) - math.pi}
-    end
-    table.sort(sweep, function(a,b)
-        if a.offset == b.offset then return a.index < b.index end
-        return a.offset < b.offset
-    end)
-    return sweep, math.min(span, 2*math.pi)
 end
 
 local function showNest(slot)
@@ -133,51 +174,23 @@ local function retainHighlight()
 end
 
 local function aimedSlot(stick)
-    local nextSlot
     -- Ignore the return spring and small drift while the thumb moves to A.
     -- Never carry a selection across menus or a changed slot assignment.
-    if stick.len < 0.35 then
+    if stick.len < deadZone then
         if target and view:GetPaletteIndex() == targetPalette and (target <= view:ShownCount() or validChild(target))
             and view:CellSlot(target) == targetCell then
-            local widget = view:GetSlotWidget(target)
-            if widget and widget:IsVisible() and retainHighlight() then return target end
+            if visibleSlot(target) and retainHighlight() then return target end
         end
         return nil
     end
     if nest and nest.entered and not active.combat then
         if view:ArmedClaim() ~= nest.key or view.claims[nest.key] ~= nest.claim then return end
-        local c, theta = nest.claim, math.atan2(stick.x, stick.y)
-        local index
-        if #c.rows == 1 then
-            index = view:HitTest(theta, c.rows[1].radius)
-        elseif nest.sweep then
-            local offset = (theta - c.angle + math.pi) % (2*math.pi) - math.pi
-            if math.abs(offset) > math.max(math.pi/2, nest.span/2) then return end
-            local pos = 1 + math.floor((offset / nest.span + 0.5) * c.n)
-            local item = nest.sweep[math.max(1, math.min(pos, c.n))]
-            index = view:HitTest(item.theta, item.radius)
-            if index ~= item.index then return end
-        end
-        if validChild(index) then
-            local widget = view:GetSlotWidget(index)
-            if widget and widget:IsVisible() then return index end
-        end
+        local index = childSlot(view, nest, math.atan2(stick.x, stick.y))
+        if validChild(index) then return visibleSlot(index) end
         return
     end
-    do
-        local n = view:ShownCount()
-        local step, start, full = view:ArcGeom(n)
-        local angle = math.atan2(stick.x, stick.y)
-        local index = 1
-        if n > 1 and step > 0 then
-            local offset = (angle - start + step / 2) % (2 * math.pi)
-            index = math.floor(offset / step) + 1
-            if full and index > n then index = 1 end
-        end
-        local widget = index <= n and view:GetSlotWidget(index)
-        if widget and widget:IsVisible() then nextSlot = index end
-    end
-    return nextSlot
+    local n = view:ShownCount()
+    return visibleSlot(arcSlot(math.atan2(stick.x, stick.y), n, view:ArcGeom(n)))
 end
 
 local function preview(stick)
@@ -188,22 +201,21 @@ local function preview(stick)
         local header = active.secureAim
         if header:GetAttribute("palette") == view:GetPaletteIndex() then
             local retained = header:GetAttribute("retained")
-            local widget = retained and retained <= view:ShownCount() and view:GetSlotWidget(retained)
-            if widget and widget:IsVisible() then nextSlot = retained end
+            if retained and retained <= view:ShownCount() then nextSlot = visibleSlot(retained) end
         end
     else
-        if nest and not nest.entered and not active.combat and stick.len < 0.35 then
+        if nest and not nest.entered and not active.combat and stick.len < deadZone then
             nest.entered = true
             local c = nest.claim
             if #c.rows > 1 and c.angle and view.ChildRingPos then
-                nest.sweep, nest.span = buildSweep(c)
+                nest.sweep, nest.span = buildSweep(view, c)
             end
         end
         nextSlot = aimedSlot(stick)
         if not active.combat and observedButton then
             if nest and not nest.entered and nextSlot ~= nest.claim.parent then leaveNest() end
             if nest and nest.entered then
-                if not nextSlot and stick.len >= 0.35 then
+                if not nextSlot and stick.len >= deadZone then
                     leaveNest()
                     restorePointer()
                     return
@@ -277,18 +289,17 @@ local function resolveRoutes(arc)
     local selectRoute = GetBindingAction(selectKey, true)
     local cancelRoute = GetBindingAction(cancelKey, true)
     -- Fail closed if another addon took a key or the EUI contract changed.
-    local ns = EllesmereUI and EllesmereUI._ModuleNS and EllesmereUI._ModuleNS.EllesmereUIQuickdraw
-    local api = ns and ns._qdInternals
+    local api = quickdrawAPI()
     if not api or not api.CONFIRM_BUTTON or not api.CANCEL_BUTTON
         or api.CANCEL_BUTTON == api.CONFIRM_BUTTON then return end
     local prefix = "CLICK " .. name .. ":"
     if selectRoute ~= prefix .. api.CONFIRM_BUTTON or cancelRoute ~= prefix .. api.CANCEL_BUTTON
         or GetBindingAction("ESCAPE", true) ~= cancelRoute then return end
-    return button, name, api.CANCEL_BUTTON, selectRoute, cancelRoute, selectKey, cancelKey, api.CONFIRM_BUTTON
+    return button, cancelRoute, name, api.CANCEL_BUTTON, api.CONFIRM_BUTTON
 end
 
 local function installBindings()
-    local button, name, cancelClick, _, route, _, _, selectClick = resolveRoutes()
+    local button, route, name, cancelClick, selectClick = resolveRoutes()
     if not button or selectClick ~= "RightButton" or handoff then return "Unverified EUI bindings" end
     if button:GetAttribute("eqdDefault") ~= nil then return "Existing default preserved" end
     observedButton = button
@@ -399,7 +410,7 @@ stop = function(reason)
     if nest then pcall(leaveNest) end
     local restored = pcall(restorePointer)
     view, target, targetPalette, targetCell = nil, nil, nil, nil
-    probe:SetScript("OnUpdate", nil)
+    events:SetScript("OnUpdate", nil)
     if warn then
         report("Quickdraw paused. Avoid A until the highlight returns.")
         pcall(watchMapReturn, token)
@@ -489,7 +500,7 @@ local function beginMenu(arc, session)
     elapsed = 0
     deadline = GetTime() + menuSeconds
     active = session
-    probe:SetScript("OnUpdate", update)
+    events:SetScript("OnUpdate", update)
     C_Timer.After(menuSeconds, function()
         if active == session then stop("timeout") end
     end)
@@ -631,8 +642,7 @@ local function configureCombat()
     if enabled and combatOpening and combatOpening.button and visible(menu) then return end
     if combatHeader then combatHeader:SetAttribute("ready", nil) end
     if not enabled or not menu or not SecureHandlerWrapScript then return end
-    local ns = EllesmereUI and EllesmereUI._ModuleNS and EllesmereUI._ModuleNS.EllesmereUIQuickdraw
-    local api = ns and ns._qdInternals
+    local api = quickdrawAPI()
     if not api or type(api.secureButtons) ~= "table" or not api.CANCEL_BUTTON
         or api.CANCEL_BUTTON == api.CONFIRM_BUTTON or GetBindingAction("PAD2", true) ~= "" then return end
     if not combatHeader then
@@ -675,7 +685,7 @@ resumeAfterMap = function(token)
     if not enabled or not InCombatLockdown() or blocked(true) or GetTime() >= deadline then return end
     local arc = findArc()
     if not arc or arc ~= token.arc or token.secureAim:GetAttribute("palette") ~= arc:GetPaletteIndex() then return end
-    local button, _, _, _, cancel = resolveRoutes(arc)
+    local button, cancel = resolveRoutes(arc)
     if not button or button ~= token.button or GetBindingAction("PAD2", true) ~= cancel
         or GetBindingAction("PAD1", true) ~= token.aRoute then return end
     view, active = arc, token
@@ -683,7 +693,7 @@ resumeAfterMap = function(token)
     preview()
     resetSequence()
     observer:Show()
-    probe:SetScript("OnUpdate", update)
+    events:SetScript("OnUpdate", update)
     report("Combat preview resumed. Slot=" .. tostring(target))
     return true
 end
@@ -692,7 +702,7 @@ local function inspectCombat(token)
     if token ~= combatOpening or not enabled or not InCombatLockdown() or not visible(menu) then return end
     local arc = findArc()
     if not arc then return report("Combat: no supported arc.") end
-    local button, _, _, _, cancelRoute = resolveRoutes(arc)
+    local button, cancelRoute = resolveRoutes(arc)
     if not button then return report("Combat: native routes unverified.") end
     token.button = button
     if active or blocked(true) or GetBindingAction("PAD2", true) ~= cancelRoute then return end
@@ -761,16 +771,14 @@ local function start()
 end
 
 local function locateMenu()
-    local registry = EllesmereUI and EllesmereUI._ModuleNS
-    local module = registry and registry.EllesmereUIQuickdraw
-    local internals = module and module._qdInternals
+    local internals = quickdrawAPI()
     local live = internals and internals.liveFrame
     if _G.EUIQuickdrawFrame then return _G.EUIQuickdrawFrame end
     if live and live.GetName and live:GetName() == "EUIQuickdrawFrame" then return live end
 end
 
 -- Validate the highlighted slot before forwarding a hardware click.
-local function dryCheck()
+local function validateSelection()
     local reason = blocked()
     if reason or GetTime() >= deadline then
         stop(reason or "timeout")
@@ -808,7 +816,7 @@ local function prepareSelect(click, down)
     local cell, previous = pressedCell, pressedSlot
     pressedCell, pressedSlot = nil, nil
     if click ~= "RightButton" or not active or not pending or InCombatLockdown() or handoff then return end
-    local reason, slot, snapX, snapY = dryCheck()
+    local reason, slot, snapX, snapY = validateSelection()
     if not slot then
         if not down then report("Select skipped: " .. reason) end
         return
@@ -859,7 +867,7 @@ local function attach()
     return true
 end
 
-probe:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event)
     if event == "UPDATE_BINDINGS" then
         if not pending then refreshCombat() end
         return
@@ -897,17 +905,17 @@ return function(on)
     if on == enabled then return end
     enabled = on
     if on then
-        probe:RegisterEvent("PLAYER_REGEN_ENABLED")
-        probe:RegisterEvent("PLAYER_REGEN_DISABLED")
-        probe:RegisterEvent("PLAYER_LEAVING_WORLD")
-        probe:RegisterEvent("PLAYER_LOGOUT")
-        probe:RegisterEvent("PLAYER_ENTERING_WORLD")
-        probe:RegisterEvent("UPDATE_BINDINGS")
+        events:RegisterEvent("PLAYER_REGEN_ENABLED")
+        events:RegisterEvent("PLAYER_REGEN_DISABLED")
+        events:RegisterEvent("PLAYER_LEAVING_WORLD")
+        events:RegisterEvent("PLAYER_LOGOUT")
+        events:RegisterEvent("PLAYER_ENTERING_WORLD")
+        events:RegisterEvent("UPDATE_BINDINGS")
         attach()
         refreshCombat()
         report("Controller support on.")
     else
-        probe:UnregisterAllEvents()
+        events:UnregisterAllEvents()
         combatOpening = nil
         stop("disabled")
         disarm()

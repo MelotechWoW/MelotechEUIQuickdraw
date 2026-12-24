@@ -78,6 +78,10 @@ Static review of 0.11.5 (bc608ab). Local validation and simulated Lua tests pass
 
 ### EUI integration boundary
 
+0.13.0 separates arcSlot, buildSweep and childSlot from the controller session. The geometry argument supplies Quickdraw's ChildRingPos and HitTest. The live view still owns selection and rendering. The tests feed identical directions through ordinary Lua (radians) and restricted combat handlers (degrees), center the stick and confirm through each route.
+
+For integration within EUI, use its existing menu lifecycle and selector. Retain the gamepad direction and camera handling. A native secure selection path could validate the retained slot against the current menu and clear it on teardown, eliminating external frame discovery, binding verification and temporary default and pointer changes. Never pass an insecure preview into protected execution. Combat submenus still require independent secure validation.
+
 - [ ] Keep stick direction, retention, submenu navigation and camera handling independent of addon settings and logging. Isolate private EUI frame discovery, route validation and temporary attribute changes. Keep rendering, menu data, bindings and action execution with Quickdraw. Document secure and ordinary selection parity with shared input cases.
 - [ ] For an EUI port, identify where Quickdraw could accept a stick-selected slot in its own secure selector and clear it with its own menu state. List standalone workarounds that could then disappear. Avoid introducing a second menu model or a generic framework.
 - [ ] Declare the tested scope in the player README and complete the distribution checks below.

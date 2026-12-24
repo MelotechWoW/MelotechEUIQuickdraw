@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- Separate stick navigation from menu state and consolidate Quickdraw integration checks. Preserve native actions, controls and settings.
+- Check matching selection and confirmation across combat and ordinary menus at sector boundaries.
+
 ## 0.12.0
 
 - Remove routine saved traces, button and stick counters, movement speed tracking and diagnostic timers. Optional chat messages remain available.

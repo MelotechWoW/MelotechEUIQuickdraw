@@ -235,6 +235,21 @@ assert(bound==route)
 probe:OnUpdate(.1)
 assert(view.selected==1)
 assert(tapA()==1 and attrs.eqdDefault==nil)
+-- Exercise both sides of each sector boundary, including the wrap at north.
+local directions={{359,1},{59,1},{61,2},{179,2},{181,3},{299,3},{301,1}}
+local function checkDirections(sample, confirmSlot)
+    for _,case in ipairs(directions) do
+        local angle=math.rad(case[1])
+        stick.x,stick.y,stick.len=math.sin(angle),math.cos(angle),1
+        sample()
+        assert(view.selected==case[2])
+        stick.len=0
+        sample()
+        assert(view.selected==case[2] and confirmSlot()==case[2])
+    end
+    stick.x,stick.y,stick.len=0,1,1
+end
+checkDirections(function() probe:OnUpdate(.1) end, tapA)
 stick.x,stick.y=1,-.5
 assert(not tapA() and view.selected==1)
 probe:OnUpdate(.1)
@@ -404,6 +419,11 @@ driverTick()
 probe:OnUpdate(.1)
 assert(view.selected==2)
 assert(not edge(true) and edge(false)==2)
+checkDirections(function() driverTick(); probe:OnUpdate(.1) end,
+    function() assert(not edge(true)); return edge(false) end)
+stick.x,stick.y=1,-.5
+driverTick()
+probe:OnUpdate(.1)
 stick.len=1
 assert(not edge(true))
 stick.len=0
