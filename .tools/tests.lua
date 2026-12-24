@@ -263,8 +263,9 @@ assert(not tapA() and view.selected==nil)
 x=100
 view.selected=3
 assert(tapA()==3 and attrs.eqdDefault==nil)
-assert(tapA(function() mouseVisible=false; x=120; view.selected=2 end)==3)
+assert(tapA(function() mouseVisible=false; x=156; view.selected=2; probe:OnUpdate(.1); assert(view.selected==3) end)==3)
 assert(attrs.eqdGX==100 and attrs.eqdGY==100 and not attrs.eqdDefault)
+assert(tapA()==3)
 x=140
 assert(not tapA())
 mouseVisible=true

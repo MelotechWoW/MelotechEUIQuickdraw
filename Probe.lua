@@ -124,11 +124,15 @@ local function pointerAtOrigin(button)
     if not gx or not gy or scale <= 0 or uiScale <= 0 then return false end
     x, y = x/uiScale, y/uiScale
     if math.abs(x-gx) < scale and math.abs(y-gy) < scale then return true end
-    -- A visible mouse can disappear and snap to screen center on pad input.
-    -- Never treat ordinary mouse motion as a controller transition.
-    if active.mouseOpen and not active.combat and not button:GetAttribute("eqdFixed")
-        and IsCursorVisible() == false and math.abs(x-UIParent:GetWidth()/2) < 1
-        and math.abs(y-UIParent:GetHeight()/2) < 1 then
+    -- Forever can hide the pointer away from both the origin and screen center.
+    -- Accept one stable hidden position, only after a real stick preview.
+    if active.mouseOpen and target and not active.combat and not button:GetAttribute("eqdFixed")
+        and IsCursorVisible() == false then
+        if not active.hiddenX then
+            active.hiddenX, active.hiddenY = x, y
+        elseif math.abs(x-active.hiddenX) >= scale or math.abs(y-active.hiddenY) >= scale then
+            return false
+        end
         return true, x, y
     end
     return false
@@ -976,7 +980,7 @@ local function prepareSelect(click, down)
         b:SetAttribute("eqdGX", snapX)
         b:SetAttribute("eqdGY", snapY)
         if b:GetAttribute("eqdGX") ~= snapX or b:GetAttribute("eqdGY") ~= snapY then return disarm() end
-        report("Hidden pointer recentered")
+        report("Hidden pointer handoff")
     end
     item.button:SetAttribute("eqdDefault", slot)
     if item.button:GetAttribute("eqdDefault") ~= slot then return disarm() end

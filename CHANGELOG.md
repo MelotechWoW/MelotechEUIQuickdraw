@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.5
+
+- Preserve the stick slot when a visible cursor hides off-center. Reject subsequent displacement from that hidden position. Out-of-combat Cursor mode only.
+
 ## 0.11.4
 
 - Handle a hidden pointer snapping to screen center after opening at a visible cursor outside combat. Temporarily align EUI's internal eqdGX/eqdGY for native Select and restore them after the click. Client verification pending.
