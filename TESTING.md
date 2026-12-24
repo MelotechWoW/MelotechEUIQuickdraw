@@ -6,7 +6,15 @@
 
 Outside combat, open at Cursor with the mouse visible and stationary. Hold B briefly and release. Reopen with the cursor visible, aim at a harmless action with the stick, release the stick and hold A briefly then release. Verify the highlighted action fires and controls return. Repeat at Fixed Position for comparison if needed.
 
+## Combat submenus (0.14.0, pending client verification)
+
+With harmless actions in a full circular menu, enter combat and aim at the parent. Center the stick and sweep across each ring. Verify the selected child remains highlighted after centering, A fires only that child, B cancels and camera control returns. Check reopening, leaving the submenu and no selection on the parent. Compare the nine-child sweep with ordinary navigation.
+
+The secure handler matches eqdCAngle with the parent slot, validates eqdGBase, eqdGNum and eqdCR row data and sets eqdArmed. EUI owns child rendering and its native Select resolves the action. No ordinary Lua slot is passed into secure code.
+
 ## Baseline and evidence
+
+- 0.13.0 (309f2fd). User confirmed existing behavior passed in game.
 
 - 0.12.0 (0cd6c92). User reported normal operation in and out of combat except combat submenu navigation. This limitation was documented in 0.11.5. No timing measurements were taken.
 
@@ -100,7 +108,7 @@ For integration within EUI, use its existing menu lifecycle and selector. Retain
 
 For toggled ARC menus opened in combat, B uses Quickdraw’s native Cancel button when PAD2 was free at setup. Quickdraw owns cleanup on close. This requires its secure PostClick timing, internal secureButtons table, eqdLatched, eqdOwner and cancel frame reference. With the native B route verified, the right stick previews a slot for up to 20 seconds. Combat preview uses two frames with fixed input propagation to let movement pass before consuming the camera event. This relies on the undocumented event order observed by [ConsolePort](https://github.com/seblindfors/ConsolePort/blob/3aeaa652b028198934b03e8790ae34e0f09df2b1/ConsolePort/Controller/Radial.lua#L29-L33). No persistent settings are written. If combat ends with the menu open, the normal stick listener resumes for the remaining preview time. Experimental combat A requires a full circle with no default, a stationary pointer and a free PAD1 at setup. Wait for the intended slot to highlight, center the stick and press A. The [Forever state driver](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_RestrictedAddOnEnvironment/SecureStateDriver.lua#L86-L118) normally evaluates changes every 0.2 seconds. A private secure header requests up to 90 samples per opening and retains the last valid direction. This depends on observed driver behavior. Quick flicks may be missed. Confirm only the visible highlight. The preview times out after 20 seconds but Quickdraw owns the combat bindings until closure. **Close with B before switching windows.** If the map closes while the same combat menu still owns A and B, preview resumes within the original time limit. The secure choice can change while the map is open. Verify the highlight before confirming. The combat guard can check an already-protected world map registered before combat. Unprotected windows remain a known focus risk. Test only with harmless slots. Toggle support outside combat.
 
-Aim at a submenu entry, center the stick, then aim at a child icon. For multiple rings, sweep at full tilt across the submenu. All children share one sweep in angular order, with wider aiming zones for closely spaced icons. Center again to retain the child. B closes Quickdraw. A delegates a verified child to native Select. This uses Quickdraw's internal eqdArmed attribute, claim geometry and HitTest. Combat submenu support is pending.
+Aim at a submenu entry, center the stick, then aim at a child icon. For multiple rings, sweep at full tilt across the submenu. All children share one sweep in angular order, with wider aiming zones for closely spaced icons. Center again to retain the child. B closes Quickdraw. A delegates a verified child to native Select. This uses Quickdraw's internal eqdArmed attribute, claim geometry and HitTest. Combat submenu testing is tracked above.
 
 WoW reads the Lua file to display settings and provide `/meqd`. When disabled at login, no controller frames, hooks or gameplay events are initialized. Disabling mid-session stops input, event handling and secure sampling. Already installed hooks remain dormant until `/reload`. Disable the entire addon in WoW’s addon manager to prevent loading its settings too.
 

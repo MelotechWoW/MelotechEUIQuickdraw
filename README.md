@@ -1,6 +1,6 @@
 # Melotech: EUI Quickdraw Gamepad Support
 
-**Beta · 0.13.0 · WoW Forever**
+**Beta · 0.14.0 · WoW Forever**
 
 Use your right stick to choose actions from your EllesmereUI Quickdraw menus while you keep moving with the left stick. Your menus, actions and opening key stay the same.
 
@@ -27,7 +27,7 @@ Use your right stick to choose actions from your EllesmereUI Quickdraw menus whi
 - Keep the mouse still while aiming. If you use **Open At → Cursor**, you can leave that setting on.
 - Choose within 20 seconds. If the controls stop responding, close Quickdraw with its usual key and reopen it.
 - If A or B already has a conflicting binding, gamepad support may stay inactive. Check your bindings before trying again.
-- In combat, use a full circle and wait for the highlight before pressing **A**. Close Quickdraw with **B** before opening the map or another window. Submenus are only supported outside combat. Opening at a visible cursor in combat is still untested.
+- In combat, use a full circle and wait for the highlight before pressing **A**. Close Quickdraw with **B** before opening the map or another window. Combat submenus are experimental. Aim at the submenu, center the stick until it opens, then aim at a child and wait for its highlight before pressing **A**. Opening at a visible cursor in combat is still untested.
 - This beta has been tested with the full EllesmereUI suite. Standalone Quickdraw and other menu layouts are unverified.
 
 ## Settings

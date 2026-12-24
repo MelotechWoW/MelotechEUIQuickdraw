@@ -154,7 +154,7 @@ local latch
 function env.SecureHandlerWrapScript(button, script, header, body, post)
     if script=="OnClick" then
         proxy=button
-        sandbox={self=button,control=header,button="RightButton",floor=math.floor,abs=math.abs,
+        sandbox={newtable=function() return {} end,self=button,control=header,button="RightButton",floor=math.floor,abs=math.abs,
             atan2=function(x,y) return math.deg(math.atan2(x,y)) end,tonumber=tonumber,
             GetGamePadState=env.C_GamePad.GetDeviceMappedState,
             SecureCmdOptionParse=function() return combat and "yes" or nil end}
@@ -385,12 +385,14 @@ local function driverTick()
     local value=combat and "pulse" or "off"
     if header["state-meqdaim"]==value then return end
     header["state-meqdaim"]=value
+    sandbox.executing=true
     state.newstate=value
     pulse()
     if not header["state-meqdaim"] then
         state.newstate=nil
         pulse()
     end
+    sandbox.executing=false
 end
 local function edge(down)
     sandbox.down=down
@@ -686,6 +688,62 @@ for i,expected in ipairs({4,5,6,11,7,12,8,9,10}) do
     assert(view.selected==expected and tapA()==expected)
 end
 menu:Hide(); menu:OnHide(); tick()
+idle()
+-- Same seven-plus-two ARC, with no SCROLL attributes or insecure slot inputs.
+attrs.eqdStartDeg=-180
+attrs.eqdClaims,attrs.eqdCAngle1=1,180
+local function row(i,base,n,step)
+    local tag="eqdCR1_"..i
+    attrs[tag.."N"],attrs[tag.."Base"]=n,base
+    attrs[tag.."StepDeg"]=math.deg(step)
+    attrs[tag.."StartDeg"]=(180-math.deg(step)*n/2)%360
+end
+row(1,3,7,.2)
+row(2,10,2,.18)
+map:Hide() -- The protected map reference survives the previous interruption test.
+local function combatAim(deg,len)
+    stick.len=len or 1
+    stick.x,stick.y=math.sin(math.rad(deg))*stick.len,math.cos(math.rad(deg))*stick.len
+    driverTick()
+    probe:OnUpdate(.01)
+end
+combat=true
+menu:Show(); latch(); menu:OnShow(); tick()
+combatAim(180)
+assert(attrs.eqdArmed==1 and view.openNest==1 and view.selected==1)
+assert(not edge(true) and not edge(false))
+combatAim(180,0)
+assert(not edge(true) and not edge(false))
+for i,expected in ipairs({4,5,6,11,7,12,8,9,10}) do
+    combatAim(180+(i-5)*12)
+    assert(view.selected==expected and header.retained==expected)
+    assert(not edge(true) and edge(false)==expected)
+    combatAim(0,0)
+    assert(view.selected==expected and not edge(true) and edge(false)==expected)
+end
+edge(true)
+attrs.eqdTotal=11
+assert(not edge(false))
+attrs.eqdTotal=12
+combatAim(0)
+assert(not attrs.eqdArmed and not header.retained and not edge(true) and not edge(false))
+attrs.eqdCRows1,attrs.eqdGNum1,attrs.eqdTotal=1,7,10
+claim.n=7
+claim.rows[2]=nil
+combatAim(180); combatAim(0,0); combatAim(180)
+assert(view.selected==7 and not edge(true) and edge(false)==7)
+edge(true)
+attrs.eqdArmed=nil
+assert(not edge(false))
+driverTick()
+assert(not header.retained)
+attrs.eqdCR1_1Base=2
+combatAim(180)
+assert(not header.branch and not header.retained and not attrs.eqdArmed)
+bound,aRoute=nil,nil
+menu:Hide(); menu:OnHide(); tick()
+combat=false
+probe:OnEvent("PLAYER_REGEN_ENABLED")
 idle()
 open()
 env.C_GamePad.GetDeviceMappedState=function() error("device gone") end

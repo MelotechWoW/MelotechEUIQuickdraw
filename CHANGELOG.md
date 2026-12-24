@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0
+
+- Add experimental combat submenu navigation for full circular Quickdraw menus. Center the stick after highlighting the parent, then aim at a child and press A. B closes the whole menu.
+- Validate the child against EUI’s secure submenu geometry and delegate execution to Quickdraw.
+
 ## 0.13.0
 
 - Separate stick navigation from menu state and consolidate Quickdraw integration checks. Preserve native actions, controls and settings.

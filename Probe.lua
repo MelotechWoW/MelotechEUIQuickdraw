@@ -201,7 +201,17 @@ local function preview(stick)
         local header = active.secureAim
         if header:GetAttribute("palette") == view:GetPaletteIndex() then
             local retained = header:GetAttribute("retained")
-            if retained and retained <= view:ShownCount() then nextSlot = visibleSlot(retained) end
+            local key = header:GetAttribute("branch")
+            if key then
+                local c = view.claims and view.claims[key]
+                if c and view:ArmedClaim() == key and retained and (retained == c.parent
+                    or (retained > c.base and retained <= c.base + c.n)) then
+                    view:UpdateNestShown(c.parent)
+                    nextSlot = visibleSlot(retained)
+                end
+            elseif retained and retained <= view:ShownCount() then
+                nextSlot = visibleSlot(retained)
+            end
         end
     else
         if nest and not nest.entered and not active.combat and stick.len < deadZone then
@@ -516,6 +526,76 @@ local combatHeader, wrapped, sampling = nil, {}, false
 -- Forever's SecureStateDriver resolves changed attributes on its own
 -- schedule. Only this private header requests another sample, only while
 -- Quickdraw owns the latched palette. No insecure writes during combat.
+-- Build a sweep only when entering a claim. Quickdraw publishes the row
+-- edges in degrees and the absolute base of each row. Never import a slot
+-- from the insecure view into this handler.
+local enterClaim = [[
+    local count = menu:GetAttribute("eqdGNum" .. key)
+    local base = menu:GetAttribute("eqdGBase" .. key)
+    local rows = menu:GetAttribute("eqdCRows" .. key)
+    local center = menu:GetAttribute("eqdCAngle" .. key)
+    local valid = base and base >= n and count and count > 0 and count <= 20
+        and base + count <= (menu:GetAttribute("eqdTotal") or 0)
+        and rows and rows > 0 and rows <= count and center
+    if valid then
+        local angles, order = newtable(), newtable()
+        local size, span = 0, count * 12
+        for r = 1, rows do
+            local tag = "eqdCR" .. key .. "_" .. r
+            local num = menu:GetAttribute(tag .. "N")
+            local pitch = menu:GetAttribute(tag .. "StepDeg")
+            local edge = menu:GetAttribute(tag .. "StartDeg")
+            if not num or num < 1 or size + num > count or not pitch or pitch <= 0 or not edge
+                or menu:GetAttribute(tag .. "Base") ~= base + size then
+                valid = false
+                break
+            end
+            if num * pitch > span then span = num * pitch end
+            for j = 1, num do
+                local a = (edge + (j - 0.5) * pitch - center + 180) % 360 - 180
+                size = size + 1
+                local pos = size
+                while pos > 1 and angles[pos-1] > a do
+                    angles[pos], order[pos] = angles[pos-1], order[pos-1]
+                    pos = pos - 1
+                end
+                angles[pos], order[pos] = a, base + size
+            end
+        end
+        if valid and size == count then
+            for i = 1, count do self:SetAttribute("child" .. i, order[i]) end
+            self:SetAttribute("span", span > 360 and 360 or span)
+            self:SetAttribute("branch", key)
+            self:SetAttribute("entered", nil)
+            menu:SetAttribute("eqdArmed", key)
+        else
+            slot = nil
+        end
+    else
+        slot = nil
+    end
+]]
+
+-- Same calculation for preview and both A edges. The selected child must
+-- still belong to the current EUI claim when the native click is forwarded.
+local childAim = [[
+    local theta = atan2(stick.x, stick.y)
+    local tag = "eqdCR" .. key .. "_1"
+    if menu:GetAttribute("eqdCRows" .. key) == 1 then
+        local relative = (theta - menu:GetAttribute(tag .. "StartDeg")) % 360
+        local pitch = menu:GetAttribute(tag .. "StepDeg")
+        if relative < pitch * count then slot = base + 1 + floor(relative / pitch) end
+    else
+        local span = header:GetAttribute("span")
+        local offset = (theta - menu:GetAttribute("eqdCAngle" .. key) + 180) % 360 - 180
+        if abs(offset) <= 90 or abs(offset) <= span / 2 then
+            local pos = 1 + floor((offset / span + 0.5) * count)
+            if pos < 1 then pos = 1 elseif pos > count then pos = count end
+            slot = header:GetAttribute("child" .. pos)
+        end
+    end
+]]
+
 local sampleAim = [[
     if not newstate then return end
     local index = self:GetAttribute("palette")
@@ -529,6 +609,10 @@ local sampleAim = [[
         or not cancel or cancel:GetAttribute("eqdOwner") ~= index
         or not menu:GetAttribute("eqdLatched") or not menu:GetAttribute("eqdFull")
         or menu:GetAttribute("eqdMode") ~= "ANGULAR" then
+        local branch = self:GetAttribute("branch")
+        if branch and menu and menu:GetAttribute("eqdArmed") == branch and cancel
+            and cancel:GetAttribute("eqdOwner") == index then menu:SetAttribute("eqdArmed", nil) end
+        self:SetAttribute("branch", nil)
         self:SetAttribute("retained", nil)
         self:SetAttribute("palette", nil)
         return
@@ -538,13 +622,52 @@ local sampleAim = [[
     local n = tonumber(menu:GetAttribute("eqdShown"))
     local step = tonumber(menu:GetAttribute("eqdStepDeg"))
     local start = tonumber(menu:GetAttribute("eqdStartDeg"))
-    if not stick or not stick.len or not n or n < 1 or not step or step <= 0 or not start then
-        self:SetAttribute("retained", nil)
-    elseif stick.len >= 0.35 then
-        local slot = 1 + floor((atan2(stick.x, stick.y) - start) / step + 0.5) % n
-        if menu:GetAttribute("eqdPal" .. slot) then slot = nil end
-        self:SetAttribute("retained", slot)
+    local key = self:GetAttribute("branch")
+    local armed = menu:GetAttribute("eqdArmed")
+    local slot = self:GetAttribute("retained")
+    if not stick or not stick.len or not n or n < 1 or not step or step <= 0 or not start
+        or armed ~= key then
+        if key and armed == key then menu:SetAttribute("eqdArmed", nil) end
+        slot = nil
+        self:SetAttribute("branch", nil)
+    elseif stick.len < 0.35 then
+        if key and not self:GetAttribute("entered") then self:SetAttribute("entered", true) end
+    elseif key and self:GetAttribute("entered") then
+        local header = self
+        local base = menu:GetAttribute("eqdGBase" .. key)
+        local count = menu:GetAttribute("eqdGNum" .. key)
+        slot = nil
+        if base and count then
+]] .. childAim .. [[
+        end
+        if not slot or slot <= base or slot > base + count then
+            slot = nil
+            menu:SetAttribute("eqdArmed", nil)
+            self:SetAttribute("branch", nil)
+        end
+    else
+        slot = 1 + floor((atan2(stick.x, stick.y) - start) / step + 0.5) % n
+        if key and slot ~= self:GetAttribute("retained") then
+            menu:SetAttribute("eqdArmed", nil)
+            self:SetAttribute("branch", nil)
+            key = nil
+        end
+        if not key and menu:GetAttribute("eqdPal" .. slot) then
+            local parent = slot
+            slot = nil
+            -- ARC stores the parent angle. eqdCSlot belongs to SCROLL only.
+            local angle = start + (parent - 1) * step
+            for k = 1, (menu:GetAttribute("eqdClaims") or 0) do
+                local center = menu:GetAttribute("eqdCAngle" .. k)
+                if center and abs((center - angle + 180) % 360 - 180) < 0.001 then
+                    key, slot = k, parent
+]] .. enterClaim .. [[
+                    break
+                end
+            end
+        end
     end
+    if slot ~= self:GetAttribute("retained") then self:SetAttribute("retained", slot) end
     self:SetAttribute("remaining", remaining - 1)
     self:SetAttribute("state-meqdaim", nil)
 ]]
@@ -559,7 +682,7 @@ local selectDownUp = [[
     if not menu or not control:GetAttribute("ready") or not control:GetAttribute("allowA")
         or button ~= "RightButton" or not SecureCmdOptionParse("[combat] yes")
         or not menu:GetAttribute("eqdLatched") or menu:GetAttribute("eqdMode") ~= "ANGULAR"
-        or not menu:GetAttribute("eqdFull") or menu:GetAttribute("eqdArmed")
+        or not menu:GetAttribute("eqdFull")
         or menu:GetAttribute("eqdDefault") ~= nil then return false end
     local cancel = menu:GetFrameRef("cancel")
     if not cancel or cancel:GetAttribute("eqdOwner") ~= menu:GetAttribute("eqdPalette") then return false end
@@ -570,14 +693,28 @@ local selectDownUp = [[
     local stick = gamepad and gamepad.sticks and gamepad.sticks[2]
     if not stick or not stick.len or not n or n < 1 or not step or step <= 0 or not start then return false end
     local slot
-    if stick.len >= 0.35 then
+    local key = control:GetAttribute("branch")
+    if menu:GetAttribute("eqdArmed") ~= key then return false end
+    if key then
+        local header = control
+        local base = menu:GetAttribute("eqdGBase" .. key)
+        local count = menu:GetAttribute("eqdGNum" .. key)
+        if not control:GetAttribute("entered") or not base or base < n or not count
+            or base + count > (menu:GetAttribute("eqdTotal") or 0) then return false end
+        if stick.len >= 0.35 then
+]] .. childAim .. [[
+        else
+            slot = control:GetAttribute("retained")
+        end
+        if not slot or slot <= base or slot > base + count then return false end
+    elseif stick.len >= 0.35 then
         slot = 1 + floor((atan2(stick.x, stick.y) - start) / step + 0.5) % n
     else
         slot = control:GetAttribute("retained")
     end
     if control:GetAttribute("palette") ~= menu:GetAttribute("eqdPalette")
         or slot ~= control:GetAttribute("retained") then return false end
-    if not slot or slot > n or menu:GetAttribute("eqdPal" .. slot) then return false end
+    if not slot or (not key and slot > n) or menu:GetAttribute("eqdPal" .. slot) then return false end
     local ui = menu:GetFrameRef("ui")
     local gx, gy = menu:GetAttribute("eqdGX"), menu:GetAttribute("eqdGY")
     if not ui or not gx or not gy then return false end
@@ -627,6 +764,7 @@ local combatCancel = [[
     if not proxy or not control:GetAttribute("allowA") or selectKey == "PAD1"
         or self:GetAttribute("eqdCancelKey") == "PAD1" or not self:GetAttribute("eqdFull")
         or self:GetAttribute("eqdDefault") ~= nil then return end
+    control:SetAttribute("branch", nil)
     control:SetAttribute("retained", nil)
     control:SetAttribute("palette", index)
     control:SetAttribute("remaining", 90)
