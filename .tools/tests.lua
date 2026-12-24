@@ -365,6 +365,26 @@ assert(not edge(false))
 cancel.eqdOwner=1
 edge(true)
 assert(edge(false)==3)
+-- Reopen before the driver sees a closed palette, even with A held.
+edge(true)
+bound,aRoute=nil,nil
+attrs.eqdLatched=nil
+menu:Hide(); menu:OnHide()
+stick.len=0
+attrs.eqdLatched=1
+menu:Show(); latch(); menu:OnShow(); tick()
+assert(not header.retained and not proxy.aim and not edge(false))
+driverTick()
+assert(not edge(true) and not edge(false))
+-- Switch from one confirmed highlight to another, then center before A.
+stick.x,stick.y,stick.len=0,1,1
+driverTick(); probe:OnUpdate(.1)
+assert(view.selected==1)
+stick.x,stick.y=-1,-.5
+driverTick(); probe:OnUpdate(.1)
+stick.len=0
+driverTick(); probe:OnUpdate(.1)
+assert(view.selected==3 and not edge(true) and edge(false)==3)
 assert(observer.visible and observer.pass and not camera.pass and not camera.visible)
 assert(observer.layer=="BACKGROUND" and camera.layer=="TOOLTIP")
 local function input(key)

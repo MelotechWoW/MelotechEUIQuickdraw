@@ -2,7 +2,7 @@
 
 ## Baseline and evidence
 
-- Pending 0.9.2 — verify secure samples on Forever, correct highlight after centering, native A result, cleanup, and no carryover across openings. Simulated driver cadence is not live evidence.
+- 23 Dec 2026, 0.9.2 (6b53dea). The user reported apparent success testing release before A. Three combat openings highlighted and fired slot 1 with 24, 9 and 8 secure samples. Each cleared the default and restored bindings. Stick position at button-down was not logged. Live no-aim and changed-aim checks remain pending.
 
 - 23 Dec 2026, 0.9.1 (bfec4cb). User confirmed combat A while holding aim. Menu 1 previewed and fired slot 1, closed, cleared the temporary default and restored PAD1, PAD2 and Escape. All 350 right-stick events had matching camera interceptions. Releasing the stick before pressing A remains unsupported.
 
