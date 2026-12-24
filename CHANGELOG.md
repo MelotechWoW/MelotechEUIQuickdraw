@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.3
+
+- Record temporary startup and menu setup checkpoints so skipped openings can be distinguished from missing input events.
+
 ## 0.15.2
 
 - Temporary local diagnostics for camera control after expiry. Retain at most three menu summaries, with no action contents.

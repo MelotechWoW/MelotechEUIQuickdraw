@@ -547,7 +547,7 @@ local function beginMenu(arc, session)
     view = arc
     elapsed = 0
     deadline = GetTime() + menuSeconds
-    traceOpening(session)
+    session.trace.stage = "active"
     active = session
     events:SetScript("OnUpdate", update)
     C_Timer.After(menuSeconds, function()
@@ -891,6 +891,7 @@ local function inspectCombat(token)
     if token ~= combatOpening or not enabled or not InCombatLockdown() or not visible(menu) then return end
     local arc = findArc()
     if not arc then return report("Combat: no supported arc.") end
+    token.trace.stage = "combat routes"
     local button, cancelRoute = resolveRoutes(arc)
     if not button then return report("Combat: native routes unverified.") end
     token.button = button
@@ -926,8 +927,10 @@ end
 
 local function start()
     if not enabled or active then return end
-    if InCombatLockdown() then
-        local token = {}
+    local token = {combat=InCombatLockdown()}
+    traceOpening(token)
+    token.trace.stage = "focus"
+    if token.combat then
         combatOpening = token
         C_Timer.After(0, function()
             if not pcall(inspectCombat, token) then
@@ -941,11 +944,13 @@ local function start()
     if not ok then return report("Skipped (focus check failed).") end
     if reason then return report("Skipped (" .. reason .. ").") end
 
+    token.trace.stage = "layout"
     local found, arc = pcall(findArc)
     if not found or not arc then
         return report("No supported Quickdraw arc found.")
     end
-    local session = beginMenu(arc, {mouseOpen=IsCursorVisible and IsCursorVisible() == true})
+    token.mouseOpen = IsCursorVisible and IsCursorVisible() == true
+    local session = beginMenu(arc, token)
     if not pcall(acquire) then return stop("listener unavailable") end
     C_Timer.After(0, function()
         if active ~= session then return end
@@ -1060,6 +1065,7 @@ local function attach()
     if not menu then return false end
     menu:HookScript("OnShow", start)
     menu:HookScript("OnHide", closed)
+    MelotechEUIQuickdrawDB.cameraBuild.attached = true
     return true
 end
 
@@ -1175,6 +1181,7 @@ panel:SetScript("OnEvent", function(self)
     self:UnregisterAllEvents()
     if type(MelotechEUIQuickdrawDB) ~= "table" then MelotechEUIQuickdrawDB = {} end
     db = MelotechEUIQuickdrawDB
+    db.cameraBuild = {version=version, started=GetTime()}
     db.enabled = db.enabled == true
     db.chat = db.chat == true
     registerOptions()

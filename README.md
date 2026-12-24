@@ -1,6 +1,6 @@
 # Melotech: EUI Quickdraw Gamepad Support
 
-**Beta · 0.15.2 · WoW Forever**
+**Beta · 0.15.3 · WoW Forever**
 
 Use your right stick to choose actions from your EllesmereUI Quickdraw menus while you keep moving with the left stick. Your menus, actions and opening key stay the same.
 
