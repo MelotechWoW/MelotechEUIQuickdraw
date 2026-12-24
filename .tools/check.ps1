@@ -30,7 +30,7 @@ foreach ($bad in @($toc.Replace('Probe.lua','probe.lua'),$toc.Replace('16001','9
 }
 $files = @(git ls-files --cached --others --exclude-standard)
 if ($LASTEXITCODE) { throw 'Cannot list repository files' }
-if (($runtime -join ',') -cne "$name.toc,Probe.lua,MelotechSmall.tga") { throw 'Review runtime inventory' }
+if (($runtime -join ',') -cne "$name.toc,Probe.lua,MelotechSmall.tga,LICENSE,BRANDING.md") { throw 'Review runtime inventory' }
 foreach ($file in $runtime) {
     if ($file -cnotin $files -or !(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
 }
@@ -49,6 +49,10 @@ foreach ($file in $files) {
     } elseif ($file -ne '.pkgmeta' -and !$excluded) { throw "Review packaging for $file" }
     if ($file -notlike '*.tga' -and (Select-String -LiteralPath $file -Quiet -Pattern 'gh[pousr]_[a-zA-Z0-9]{30,}|github_pat_[\w]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY-----')) { throw "Possible credential in $file" }
 }
+if ((Get-FileHash LICENSE).Hash -ne 'CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30') {
+    throw 'Review changes to the standard Apache 2.0 license'
+}
+if (!(Select-String -LiteralPath BRANDING.md -SimpleMatch 'MelotechSmall.tga' -Quiet)) { throw 'Review icon licensing' }
 $lua = Get-Content Probe.lua -Raw
 # Allow only the two non-priority routes on our private owner.
 $dry = 'SetOverrideBindingClick(owner, false, "PAD1", "MelotechEUIQuickdrawSelect", selectClick)'

@@ -55,6 +55,6 @@ Record commit, manifest version, client build, EUI version, date, steps, observe
 ## Before distribution
 
 - [ ] Replace the diagnostic entry point with reviewed production code. Exclude test logging and tools.
-- [ ] Confirm code and asset licensing, required notices and attribution. No distribution license has been selected here.
+- [ ] Verify LICENSE and BRANDING.md are included in the ZIP. Review third-party terms, attribution and any required notices before distribution.
 - [ ] Review the pinned BigWigsMods Packager, build with uploads disabled and inspect the ZIP file list and hashes. Test an extracted clean install.
 - [ ] Verify exact tag, approved commit, manifest, changelog, compatibility, protected credentials and authorized destinations. No development tags.

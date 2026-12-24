@@ -24,6 +24,10 @@ If disabled, run `/meqd` once to enable controller support for this account. It 
 
 Only the installed EUI suite has been exercised. Standalone compatibility and other layouts remain unverified. Disabling this addon leaves Quickdraw's settings in place.
 
+## License
+
+The code and documentation are open source under the [Apache License 2.0](LICENSE). The Melotech name, logos and bundled icon are reserved separately. See [Branding and fork guidelines](BRANDING.md) before redistributing a build.
+
 ## Development
 
 See [project instructions](AGENTS.md), [acceptance record](TESTING.md) and [change history](CHANGELOG.md). The manifest is authoritative for version and client compatibility. No release or upload job is enabled.

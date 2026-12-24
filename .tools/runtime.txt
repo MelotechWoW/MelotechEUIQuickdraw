@@ -1,3 +1,5 @@
 MelotechEUIQuickdraw.toc
 Probe.lua
 MelotechSmall.tga
+LICENSE
+BRANDING.md
