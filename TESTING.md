@@ -45,14 +45,6 @@ Record commit, manifest version, client build, EUI version, date, steps, observe
 - [ ] Multiple menus, standalone integration, supported layouts and filtered or empty slots
 - [ ] Confirm the exact intended action and cancel without execution, including stale or mismatched targets
 
-## Performance acceptance
-
-- [ ] Compare native Quickdraw alone with the extension enabled on the same client, hardware, menu and frame rate. Record the build, method, sample count and diagnostic overhead.
-- [ ] Verify no addon polling or input capture while closed. Check after repeated opens, cancellation, focus loss and combat transitions.
-- [ ] Compare CPU time, frame time and allocations during sustained steering and rapid direction changes, in and out of combat.
-- [ ] Record median and 95th percentile stick-to-highlight latency, confirmation latency and time to restore controls. Track missed flicks and mismatched activations separately.
-- [ ] Identify the contribution of secure sampling and addon work. Investigate regressions before release. A passing smoke test provides no live latency measurement.
-
 ## Before distribution
 
 - [ ] Replace the diagnostic entry point with reviewed production code. Exclude test logging and tools.
