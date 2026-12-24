@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.2
+
+- Log early cursor loss and retry once on the same focused combat ARC menu after the opening input settles.
+
 ## 0.8.1
 
 - Resume normal stick handling if combat ends during preview. Preserve the original timeout and log cursor state during combat aim.

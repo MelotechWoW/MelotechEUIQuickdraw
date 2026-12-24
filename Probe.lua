@@ -197,8 +197,8 @@ local function installBindings()
     bindings("Open")
 end
 
--- Combat cannot change keyboard propagation. Request cursor mode once,
--- only from a known off state, and never reassert it if another UI takes over.
+-- Only acquire from a known off state. Allow one early retry after the
+-- opening input settles, never a continuous fight with another UI.
 local cursorOwned
 local function releaseCursor()
     if not cursorOwned then return end
@@ -219,6 +219,7 @@ local function acquireCursor()
     local state = read(IsGamePadCursorControlEnabled)
     if state == "false" then cursorOwned = false end
     report("Combat cursor=" .. state .. " request=" .. tostring(ok))
+    return ok and state == "true"
 end
 
 local function stop(reason)
@@ -282,13 +283,27 @@ local function sample()
     if not state or not state.sticks then return false end
     local right = state.sticks[2]
     if not right then return false end
-    if active.combat and right.len >= 0.35 then
-        local state = read(IsGamePadCursorControlEnabled)
-        if active.cursorAtAim ~= state then
-            active.cursorAtAim = state
-            report("Combat aim cursor=" .. state)
+    if active.combat then
+        local mode = read(IsGamePadCursorControlEnabled)
+        if mode == "false" and cursorOwned then
+            cursorOwned = false
+            report("Combat cursor lost at sample " .. samples)
         end
-        if state == "false" then cursorOwned = false end
+        local age = GetTime() - active.opened
+        if active.retry and age > 1.5 then active.retry = false end
+        if active.retry and age >= 0.25 and mode == "false" then
+            active.retry = false
+            local button = resolveRoutes()
+            if button == active.button and view:LayoutMode() == "ARC" then
+                report("Combat cursor retry.")
+                acquireCursor()
+                mode = read(IsGamePadCursorControlEnabled)
+            end
+        end
+        if right.len >= 0.35 and active.cursorAtAim ~= mode then
+            active.cursorAtAim = mode
+            report("Combat aim cursor=" .. mode)
+        end
     end
     peak = math.max(peak, right.len)
     preview(right)
@@ -414,7 +429,8 @@ local function inspectCombat(token)
     if active or blocked(true) or GetBindingAction("PAD2", true) ~= cancelRoute then return end
     token.combat = true
     beginTrial(arc, token)
-    acquireCursor()
+    token.opened = GetTime()
+    token.retry = acquireCursor()
     report("Combat preview only. B cancels.", true)
 end
 

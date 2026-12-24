@@ -288,6 +288,13 @@ latch()
 menu:OnShow(); tick()
 assert(bound==route and not aRoute and not listener.visible)
 assert(cursor and probe.OnUpdate and not confirm.type)
+cursor=false
+now=now+.1
+probe:OnUpdate(.1)
+assert(not cursor and cursorChanges==1)
+now=now+.2
+probe:OnUpdate(.2)
+assert(cursor and cursorChanges==2)
 stick.x,stick.y,stick.len=0,1,1
 probe:OnUpdate(.1)
 assert(view.selected==1)
@@ -305,17 +312,29 @@ bound=nil -- EUI's cancel owner clears all menu bindings.
 attrs.eqdWhy="escaped"
 menu:Hide(); menu:OnHide()
 assert(log[#log]:find("Combat close reason=escaped",1,true))
-assert(not cursor and cursorChanges==2)
+assert(not cursor and cursorChanges==3)
 idle()
 tick()
 cursor=true
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(probe.OnUpdate)
 timers[20]()
-assert(cursor and cursorChanges==2 and not probe.OnUpdate)
+assert(cursor and cursorChanges==3 and not probe.OnUpdate)
 bound=nil
 menu:Hide(); menu:OnHide(); tick()
 cursor=false
+menu:Show(); latch(); menu:OnShow(); tick()
+assert(cursor)
+cursor=false
+now=now+.3
+probe:OnUpdate(.3)
+assert(cursor)
+cursor=false
+now=now+.3
+probe:OnUpdate(.3)
+assert(not cursor)
+bound=nil
+menu:Hide(); menu:OnHide(); tick()
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(cursor)
 rawset(env,"WorldMapFrame",menu)
