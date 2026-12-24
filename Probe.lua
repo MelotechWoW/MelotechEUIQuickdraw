@@ -4,38 +4,23 @@ local version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "unknown"
 -- WoW loads the settings entry point on login. Defer all controller frames,
 -- secure handlers and game events until the first opt-in.
 local function createController()
--- Controller route test. EUI owns the action data and execution.
 local listener = CreateFrame("Frame", nil, UIParent)
 listener:Hide()
 listener:SetSize(1, 1)
 listener:SetPoint("CENTER")
-local counts
 local probe = CreateFrame("Frame")
-local leftPeak, speedPeak, deadline
+local deadline
 local menu, enabled, active
-local elapsed, samples, peak
+local elapsed
 
--- Store the opt-in and bounded probe summaries. WoW saves the table on reload or logout.
-local function report(message, announce)
-    if type(MelotechEUIQuickdrawDB) ~= "table" then MelotechEUIQuickdrawDB = {} end
-    local db = MelotechEUIQuickdrawDB
-    if type(db.log) ~= "table" then db.log = {} end
-    local log = db.log
-    log[#log + 1] = date("%Y-%m-%d %H:%M:%S") .. " " .. message
-    if #log > 100 then table.remove(log, 1) end
-    if announce and db.chat == true then print("|cff66ccffMelotech Quickdraw|r " .. message) end
-end
-
-local function read(fn, ...)
-    if type(fn) ~= "function" then return "n/a" end
-    local ok, value = pcall(fn, ...)
-    return ok and tostring(value) or "unknown"
+local function report(message)
+    if MelotechEUIQuickdrawDB.chat then print("|cff66ccffMelotech Quickdraw|r " .. message) end
 end
 
 -- Internal Quickdraw view methods, verified against the installed module.
 -- SetSelection paints the preview. Secure confirmation still uses the cursor.
 local view, target, targetPalette, targetCell
-local trialSeconds = 20
+local menuSeconds = 20
 
 local function restorePointer()
     if target and view and menu:IsVisible() and view:GetSelection() == target then
@@ -50,7 +35,6 @@ local function findArc()
         if type(v) == "table" and v.frame == menu and v.GetSlotWidget and v.ArcGeom and v.SetSelection
             and v.GetSelection and v.AdvanceArc then
             local mode = v:LayoutMode()
-            report("Layout " .. mode .. " slots=" .. v:ShownCount())
             if mode == "ARC" and v:ShownCount() > 0 then return v end
             return
         end
@@ -110,7 +94,6 @@ local function showNest(slot)
             nest = {view=view, button=button, key=key, claim=c}
             button:SetAttribute("eqdArmed", key)
             view:UpdateNestShown(slot)
-            report("Nest parent=" .. slot .. " children=" .. c.n .. " rings=" .. #c.rows)
             return
         end
     end
@@ -236,24 +219,11 @@ local function preview(stick)
     end
     if target ~= nextSlot then
         targetPalette, targetCell = view:GetPaletteIndex(), view:CellSlot(nextSlot)
-        report("Native preview slot " .. nextSlot)
     end
     target = nextSlot
     if view:GetSelection() ~= target then
         view:SetSelection(target)
     end
-end
-
--- Compare effective bindings before, during and after the trial.
-local function bindings(phase)
-    local parts = {phase}
-    for _, key in ipairs({"PAD1", "PAD2", "ESCAPE"}) do
-        local command = read(GetBindingAction, key, true)
-        if command == "" then command = "unbound" end
-        if command:match("^MACRO ") then command = "macro" end
-        parts[#parts + 1] = key .. "=" .. command
-    end
-    report(table.concat(parts, " "))
 end
 
 -- Forward only a hardware release to EUI's own Select click. No action payloads.
@@ -279,8 +249,6 @@ local function disarm()
         if b:GetAttribute("eqdGY") == item.y then b:SetAttribute("eqdGY", item.gy) end
     end
     handoff = nil
-    report("Select cleanup slot=" .. item.slot .. " default=" ..
-        tostring(item.button:GetAttribute("eqdDefault")))
 end
 
 local owner, pending
@@ -319,41 +287,11 @@ local function resolveRoutes(arc)
     return button, name, api.CANCEL_BUTTON, selectRoute, cancelRoute, selectKey, cancelKey, api.CONFIRM_BUTTON
 end
 
--- Record only the first mapped A/B press per opening, using the existing
--- sample cadence. These observations never claim input or change cursor mode.
-local function traceCursor(phase)
-    report(phase .. " visible=" .. read(IsCursorVisible)
-        .. " padCursor=" .. read(IsGamePadCursorControlEnabled)
-        .. " shift=" .. read(IsShiftKeyDown) .. " ctrl=" .. read(IsControlKeyDown)
-        .. " alt=" .. read(IsAltKeyDown))
-end
-
-local function mappedIndex(key)
-    local index = tonumber(read(C_GamePad.ButtonBindingToIndex, key))
-    if index and index >= 0 then return index + 1 end
-end
-
-local function traceButtons(token, buttons)
-    if token.traceA and buttons[token.traceA] then
-        token.traceA = nil
-        traceCursor("A held")
-        bindings("A held")
-    end
-    if token.traceB and buttons[token.traceB] then
-        token.traceB = nil
-        traceCursor("B held")
-        bindings("B held")
-    end
-end
-
 local function installBindings()
-    local button, name, cancelClick, selectRoute, route, selectKey, cancelKey, selectClick = resolveRoutes()
+    local button, name, cancelClick, _, route, _, _, selectClick = resolveRoutes()
     if not button or selectClick ~= "RightButton" or handoff then return "Unverified EUI bindings" end
     if button:GetAttribute("eqdDefault") ~= nil then return "Existing default preserved" end
     observedButton = button
-    local opener = read(GetBindingKey, "EUI_RADIAL" .. view:GetPaletteIndex())
-    report("Menu key=" .. opener .. " Select " .. selectKey .. "=" .. selectRoute ..
-        " Cancel " .. cancelKey .. "=" .. route)
     local b = GetBindingAction("PAD2", true)
     if b ~= "" and b ~= route then return "B already bound" end
     if GetBindingAction("PAD1", true) ~= "" then return "A already bound" end
@@ -372,13 +310,6 @@ local function installBindings()
     if GetBindingAction("PAD1", true) ~= "CLICK MelotechEUIQuickdrawSelect:" .. selectClick then
         return "A route unavailable"
     end
-    active.traceA = mappedIndex("PAD1")
-    active.traceB = mappedIndex("PAD2")
-    report("Fixed=" .. read(button.GetAttribute, button, "eqdFixed")
-        .. " A/B=" .. tostring(active.traceA) .. "/" .. tostring(active.traceB)
-        .. " cursor clicks=" .. read(GetCVar, "GamePadCursorLeftClick")
-        .. "/" .. read(GetCVar, "GamePadCursorRightClick"))
-    bindings("Open")
 end
 
 -- ConsolePort's radial controller documents the observed event order:
@@ -407,13 +338,8 @@ local function releaseSticks()
     resetSequence()
 end
 
-local function countInput(key)
-    counts[key] = (counts[key] or 0) + 1
-end
-
 observer:SetScript("OnGamePadStick", function(_, stick, _, _, length)
     if not active or not active.combat then return end
-    countInput(stick)
     if stick == "Left" then
         movementDue = true
     elseif stick == "Movement" then
@@ -429,7 +355,6 @@ end)
 
 camera:SetScript("OnGamePadStick", function(_, stick)
     if not active or not active.combat then return resetSequence() end
-    countInput("caught-" .. stick)
     if stick == "Camera" then
         resetSequence()
     elseif stick == "Movement" or stick == "Left" then
@@ -440,19 +365,6 @@ camera:SetScript("OnGamePadStick", function(_, stick)
 end)
 
 local combatOpening
-local function recordInterruption(token, phase)
-    if combatOpening ~= token or not token.secureAim then return end
-    local map = WorldMapFrame
-    local header = token.secureAim
-    local palette = token.button:GetAttribute("eqdPalette")
-    local bound = GetBindingAction("PAD1", true) == "CLICK MelotechQuickdrawCombatA" .. palette .. ":RightButton"
-    report("Focus " .. phase .. " map=" .. read(map and map.IsVisible, map)
-        .. " protected=" .. read(map and map.IsProtected, map)
-        .. " guard=" .. tostring(header:GetAttribute("mapGuard"))
-        .. " A=" .. tostring(bound) .. " retained=" .. tostring(header:GetAttribute("retained"))
-        .. " latched=" .. tostring(token.button:GetAttribute("eqdLatched")))
-end
-
 -- Observe the binding after the map releases focus without polling while hidden.
 local watchedMap, resumeAfterMap, stop
 local function watchMapReturn(token)
@@ -466,10 +378,9 @@ local function watchMapReturn(token)
         opening.mapInterrupted = nil
         C_Timer.After(0, function()
             if opening ~= combatOpening or active then return end
-            pcall(recordInterruption, opening, "map closed")
             local ok, resumed = pcall(resumeAfterMap, opening)
             if not ok and active == opening then stop("map return failed") end
-            if not ok or not resumed then report("Quickdraw paused. Cancel with B.", true) end
+            if not ok or not resumed then report("Quickdraw paused. Cancel with B.") end
         end)
     end)
     watchedMap = map
@@ -484,42 +395,20 @@ stop = function(reason)
     pressedCell, pressedSlot = nil, nil
     local cleared = pcall(releaseBindings)
     listener:Hide()
-    local button = observedButton
     observedButton = nil
     if nest then pcall(leaveNest) end
     local restored = pcall(restorePointer)
     view, target, targetPalette, targetCell = nil, nil, nil, nil
     probe:SetScript("OnUpdate", nil)
     if warn then
-        report("Quickdraw paused. Avoid A until the highlight returns.", true)
-        pcall(recordInterruption, token, "interrupted")
+        report("Quickdraw paused. Avoid A until the highlight returns.")
         pcall(watchMapReturn, token)
-        C_Timer.After(0.35, function() pcall(recordInterruption, token, "settled") end)
     end
     if not InCombatLockdown() then
-        if not cleared then report("Cancel cleanup failed.", true) end
+        if not cleared then report("Cancel cleanup failed.") end
         pcall(listener.EnableGamePadStick, listener, false)
     end
     if not restored then report("Pointer restore failed.") end
-    local summary = {}
-    for name, count in pairs(counts) do summary[#summary+1] = name .. "=" .. count end
-    report("Released (" .. reason .. "). " .. table.concat(summary, " "))
-    if reason == "hidden" then
-        C_Timer.After(0, function()
-            if enabled and not active and not menu:IsVisible() then
-                bindings("Closed")
-                if button then
-                    report("Quickdraw result=" .. read(button.GetAttribute, button, "eqdWhy")
-                        .. " slot=" .. read(button.GetAttribute, button, "eqdIdx")
-                        .. " latched=" .. read(button.GetAttribute, button, "eqdLatched"))
-                end
-            end
-        end)
-    end
-    report(string.format("Left peak %.2f. Speed during left input %s", leftPeak,
-        speedPeak and string.format("%.2f", speedPeak) or "unavailable"))
-
-    report(string.format("Samples %d. Right peak %.2f.", samples, peak))
 end
 
 local function visible(frame)
@@ -545,22 +434,7 @@ local function sample()
     if not state or not state.sticks then return false end
     local right = state.sticks[2]
     if not right then return false end
-    if state.buttons and (active.traceA or active.traceB) then
-        pcall(traceButtons, active, state.buttons)
-    end
-    peak = math.max(peak, right.len)
     preview(right)
-    local left = state.sticks[1]
-    if left then
-        leftPeak = math.max(leftPeak, left.len)
-        if left.len > 0.35 and GetUnitSpeed then
-            local ok, speed = pcall(GetUnitSpeed, "player")
-            if ok and type(speed) == "number" and not (issecretvalue and issecretvalue(speed)) then
-                speedPeak = math.max(speedPeak or 0, speed)
-            end
-        end
-    end
-    samples = samples + 1
     return true
 end
 
@@ -572,7 +446,7 @@ local function update(_, dt)
     if reason then return stop(reason) end
 
     -- The secure sample is authoritative. Paint a change on the first
-    -- focused frame, independently of the slower diagnostic sampling.
+    -- focused frame. Do not sample the same device again in ordinary Lua.
     if active.combat and active.secureAim then
         local header = active.secureAim
         if header:GetAttribute("palette") == nil then return stop("secure aim ended") end
@@ -583,6 +457,12 @@ local function update(_, dt)
     elapsed = elapsed + dt
     if elapsed < 0.05 then return end
     elapsed = 0
+    if active.combat and active.secureAim then
+        -- EUI may repaint the pointer without changing the secure selection.
+        local ok, selected = pcall(view.GetSelection, view)
+        if not ok or (selected ~= target and not pcall(preview)) then stop("preview failed") end
+        return
+    end
     local ok, result = pcall(sample)
     if not ok then return stop("read failed") end
     if not result then stop("no mapped state") end
@@ -595,7 +475,6 @@ local function onStick(self, stick)
     if not pcall(self.SetPropagateKeyboardInput, self, pass) then
         return stop("propagation unavailable")
     end
-    counts[stick] = (counts[stick] or 0) + 1
 end
 
 local function acquire()
@@ -605,18 +484,17 @@ local function acquire()
     listener:Show()
 end
 
-local function beginTrial(arc, trial)
+local function beginMenu(arc, session)
     view = arc
-    counts = {}
-    elapsed, samples, peak = 0, 0, 0
-    leftPeak, speedPeak, deadline = 0, nil, GetTime() + trialSeconds
-    active = trial
+    elapsed = 0
+    deadline = GetTime() + menuSeconds
+    active = session
     probe:SetScript("OnUpdate", update)
-    C_Timer.After(trialSeconds, function()
-        if active == trial then stop("timeout") end
+    C_Timer.After(menuSeconds, function()
+        if active == session then stop("timeout") end
     end)
 
-    return trial
+    return session
 end
 
 -- EUI stamps eqdOwner before eqdLatched and clears the cancel frame's
@@ -727,18 +605,13 @@ local combatCancel = [[
     -- Cancel and Select presses still have a latch until their release.
     if button == control:GetAttribute("cancelClick") or button == control:GetAttribute("selectClick") then return end
     if not self:GetAttribute("eqdLatched") or self:GetAttribute("eqdMode") ~= "ANGULAR" then return end
-    control:SetAttribute("stage", "latched")
     if SecureCmdOptionParse("[combat] yes; no") ~= "yes" then return end
-    control:SetAttribute("stage", "combat")
     local selectKey = self:GetAttribute("eqdConfirm")
     if not selectKey or selectKey == "PAD2" or self:GetAttribute("eqdCancelKey") == "PAD2" then return end
-    control:SetAttribute("stage", "checking owner")
     local cancel = self:GetFrameRef("cancel")
     local index = self:GetAttribute("eqdPalette")
     if not cancel or not index or cancel:GetAttribute("eqdOwner") ~= index then return end
-    control:SetAttribute("stage", "binding")
     cancel:SetBindingClick(false, "PAD2", self, control:GetAttribute("cancelClick"))
-    control:SetAttribute("stage", "requested")
     local proxy = control:GetFrameRef("select" .. index)
     if not proxy or not control:GetAttribute("allowA") or selectKey == "PAD1"
         or self:GetAttribute("eqdCancelKey") == "PAD1" or not self:GetAttribute("eqdFull")
@@ -786,10 +659,8 @@ local function configureCombat()
             SecureHandlerWrapScript(button, "PostClick", combatHeader, combatCancel)
             wrapped[button] = true
             if not pcall(prepareCombatA, index, button) then report("Combat A setup unavailable.") end
-            report("Combat buttons prepared for menu " .. index)
         end
     end
-    combatHeader:SetAttribute("stage", "waiting")
     combatHeader:SetAttribute("ready", true)
 end
 
@@ -819,27 +690,23 @@ end
 
 local function inspectCombat(token)
     if token ~= combatOpening or not enabled or not InCombatLockdown() or not visible(menu) then return end
-    report("Combat B stage=" .. tostring(combatHeader and combatHeader:GetAttribute("stage"))
-        .. " ready=" .. tostring(combatHeader and combatHeader:GetAttribute("ready")))
     local arc = findArc()
     if not arc then return report("Combat: no supported arc.") end
-    local button, _, _, selectRoute, cancelRoute = resolveRoutes(arc)
+    local button, _, _, _, cancelRoute = resolveRoutes(arc)
     if not button then return report("Combat: native routes unverified.") end
     token.button = button
-    report("Combat Select=" .. selectRoute .. " Cancel=" .. cancelRoute .. " B=" .. GetBindingAction("PAD2", true))
     if active or blocked(true) or GetBindingAction("PAD2", true) ~= cancelRoute then return end
     token.combat = true
-    beginTrial(arc, token)
+    beginMenu(arc, token)
     resetSequence()
     observer:Show()
     local a = GetBindingAction("PAD1", true)
-    report("Combat A=" .. a)
     if a == "CLICK MelotechQuickdrawCombatA" .. arc:GetPaletteIndex() .. ":RightButton" then
         token.arc, token.aRoute = arc, a
         token.secureAim = combatHeader
-        report("Wait for the highlight, release the stick, then press A. B cancels.", true)
+        report("Wait for the highlight, release the stick, then press A. B cancels.")
     else
-        report("Combat preview only. B cancels.", true)
+        report("Combat preview only. B cancels.")
     end
 end
 
@@ -849,14 +716,8 @@ local function closed()
     combatOpening = nil
     stop("hidden")
     if token and token.button and enabled then
-        local button = token.button
-        if token.secureAim then report("Secure samples=" .. (90 - (token.secureAim:GetAttribute("remaining") or 90))) end
-        report("Combat close reason=" .. read(button.GetAttribute, button, "eqdWhy")
-            .. " slot=" .. read(button.GetAttribute, button, "eqdIdx"))
         C_Timer.After(0, function()
             if enabled and not combatOpening and not active then
-                report("Combat default after close=" .. read(button.GetAttribute, button, "eqdDefault"))
-                bindings("After combat close")
                 refreshCombat()
             end
         end)
@@ -876,27 +737,26 @@ local function start()
         end)
         return
     end
-    traceCursor("Quickdraw opened")
     local ok, reason = pcall(blocked)
     if not ok then return report("Skipped (focus check failed).") end
     if reason then return report("Skipped (" .. reason .. ").") end
 
     local found, arc = pcall(findArc)
     if not found or not arc then
-        return report("No supported Quickdraw arc found.", true)
+        return report("No supported Quickdraw arc found.")
     end
-    local trial = beginTrial(arc, {mouseOpen=read(IsCursorVisible) == "true"})
+    local session = beginMenu(arc, {mouseOpen=IsCursorVisible and IsCursorVisible() == true})
     if not pcall(acquire) then return stop("listener unavailable") end
     C_Timer.After(0, function()
-        if active ~= trial then return end
+        if active ~= session then return end
         local checked, lost = pcall(blocked)
         if not checked or lost then return stop(lost or "focus check failed") end
         local success, problem = pcall(installBindings)
         if not success or problem then
             stop(success and problem or "cancel setup error")
-            return report("Button test skipped. Close normally.", true)
+            return report(success and problem or "Controller setup failed. Close normally.")
         end
-        report("Live test: A selects through Quickdraw. B cancels.", true)
+        report("A selects through Quickdraw. B cancels.")
     end)
 end
 
@@ -905,13 +765,6 @@ local function locateMenu()
     local module = registry and registry.EllesmereUIQuickdraw
     local internals = module and module._qdInternals
     local live = internals and internals.liveFrame
-    local loaded = C_AddOns and C_AddOns.IsAddOnLoaded
-    report(version .. " core=" .. read(loaded, "EllesmereUI")
-        .. " quickdraw=" .. read(loaded, "EllesmereUIQuickdraw")
-        .. " blocked=" .. tostring(not not EUI_CLIENT_BLOCKED)
-        .. " button=" .. type(_G.EUIQuickdrawButton1)
-        .. " global=" .. type(_G.EUIQuickdrawFrame)
-        .. " registered=" .. type(live))
     if _G.EUIQuickdrawFrame then return _G.EUIQuickdrawFrame end
     if live and live.GetName and live:GetName() == "EUIQuickdrawFrame" then return live end
 end
@@ -928,14 +781,13 @@ local function dryCheck()
     if not right then return "No stick data" end
     local slot = aimedSlot(right)
     if not slot then
-        return "No direction target=" .. tostring(target) .. " highlight=" .. tostring(view:GetSelection())
-            .. " origin=" .. tostring(observedButton and pointerAtOrigin(observedButton))
+        return "No direction"
     end
     if slot ~= target or slot ~= view:GetSelection() then return "Aim and highlight differ" end
     if targetPalette ~= view:GetPaletteIndex() or targetCell ~= view:CellSlot(slot) then
         return "Menu changed"
     end
-    local button, _, _, selectRoute = resolveRoutes()
+    local button = resolveRoutes()
     if not button or button ~= observedButton then return "Route changed" end
     -- Mirror only the unmoved test from the installed EUI release snippet.
     -- Decline any existing default, cursor motion or changed layout.
@@ -949,7 +801,7 @@ local function dryCheck()
         or ((button:GetAttribute("eqdArmed") or slot > view:ShownCount()) and not validChild(slot)) then
         return "Unsupported or changed layout"
     end
-    return "Stick slot " .. slot .. " | " .. selectRoute, slot, snapX, snapY
+    return nil, slot, snapX, snapY
 end
 
 local function prepareSelect(click, down)
@@ -958,14 +810,14 @@ local function prepareSelect(click, down)
     if click ~= "RightButton" or not active or not pending or InCombatLockdown() or handoff then return end
     local reason, slot, snapX, snapY = dryCheck()
     if not slot then
-        if not down then report("Select skipped: " .. reason, true) end
+        if not down then report("Select skipped: " .. reason) end
         return
     end
     if down then
         pressedCell, pressedSlot = targetCell, slot
         return
     end
-    if previous ~= slot or cell ~= targetCell then return report("Aim changed. Try A again.", true) end
+    if previous ~= slot or cell ~= targetCell then return report("Aim changed. Try A again.") end
 
     local item = {button=observedButton, slot=slot}
     handoff = item
@@ -980,24 +832,21 @@ local function prepareSelect(click, down)
         b:SetAttribute("eqdGX", snapX)
         b:SetAttribute("eqdGY", snapY)
         if b:GetAttribute("eqdGX") ~= snapX or b:GetAttribute("eqdGY") ~= snapY then return disarm() end
-        report("Hidden pointer handoff")
     end
     item.button:SetAttribute("eqdDefault", slot)
     if item.button:GetAttribute("eqdDefault") ~= slot then return disarm() end
-    report("Forwarding " .. reason)
     confirm:SetAttribute("clickbutton", item.button)
     confirm:SetAttribute("type", "click")
 end
 
 confirm:SetScript("PreClick", function(_, click, down)
-    if active and down then traceCursor("A received") end
     if not pcall(prepareSelect, click, down) then
         pcall(disarm)
         stop("select setup failed")
     end
 end)
 confirm:SetScript("PostClick", function()
-    if not pcall(disarm) then report("Select cleanup failed. Close and reload.", true) end
+    if not pcall(disarm) then report("Select cleanup failed. Close and reload.") end
 end)
 
 local function attach()
@@ -1048,7 +897,6 @@ return function(on)
     if on == enabled then return end
     enabled = on
     if on then
-        report(version .. " loaded.")
         probe:RegisterEvent("PLAYER_REGEN_ENABLED")
         probe:RegisterEvent("PLAYER_REGEN_DISABLED")
         probe:RegisterEvent("PLAYER_LEAVING_WORLD")
@@ -1057,7 +905,7 @@ return function(on)
         probe:RegisterEvent("UPDATE_BINDINGS")
         attach()
         refreshCombat()
-        report("Controller support on.", true)
+        report("Controller support on.")
     else
         probe:UnregisterAllEvents()
         combatOpening = nil
@@ -1074,7 +922,7 @@ return function(on)
                 sampling = false
             end
         end
-        report("Controller support off.", true)
+        report("Controller support off.")
     end
 end
 end

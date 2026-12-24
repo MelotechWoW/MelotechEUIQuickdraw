@@ -209,8 +209,7 @@ local function tapA(beforeRelease, replacement)
     assert(not confirm.type and not confirm.clickbutton and not confirm.macrotext)
     return slot
 end
-local log = env.MelotechEUIQuickdrawDB.log
-assert(log[1]:find(version.." loaded",1,true))
+assert(env.MelotechEUIQuickdrawDB.log==nil)
 local function idle()
     assert(not observer.visible and not camera.visible)
     assert(not probe.OnUpdate and not listener.visible and not bound and not aRoute)
@@ -235,14 +234,9 @@ assert(not listener.pass)
 assert(bound==route)
 probe:OnUpdate(.1)
 assert(view.selected==1)
-assert(log[#log-1]:find("B held visible=true",1,true) or log[#log-2]:find("B held visible=true",1,true))
-local beforeHeld = #log
-probe:OnUpdate(.1)
-assert(#log==beforeHeld)
 assert(tapA()==1 and attrs.eqdDefault==nil)
 stick.x,stick.y=1,-.5
-tapA()
-assert(log[#log]:find("highlight differ"))
+assert(not tapA() and view.selected==1)
 probe:OnUpdate(.1)
 assert(view.selected==2)
 stick.x=-1
@@ -274,7 +268,6 @@ assert(tapA(nil,2)==3 and attrs.eqdDefault==2)
 assert(not tapA() and attrs.eqdDefault==2)
 attrs.eqdDefault=nil
 assert(not tapA(function() x=120 end))
-assert(log[#log]:find("Pointer moved"))
 x=100
 attrs.eqdShown=4
 assert(not tapA())
@@ -296,12 +289,11 @@ idle()
 -- Even if the UI still displays the old slot, a fresh trial must start empty.
 open()
 probe:OnUpdate(.1)
-tapA()
-assert(log[#log]:find("No direction"))
+assert(not tapA())
 menu:Hide()
 menu:OnHide(); tick()
 idle()
-assert(table.concat(log," "):find("Cancel F8="))
+assert(not bound and not aRoute)
 attrs.eqdConfirm="F10"
 menu:Show()
 menu:OnShow(); tick()
@@ -473,6 +465,14 @@ stick.x,stick.y,stick.len=0,1,1
 driverTick()
 probe:OnUpdate(.1)
 assert(view.selected==1)
+local originalRead=env.C_GamePad.GetDeviceMappedState
+local reads=0
+env.C_GamePad.GetDeviceMappedState=function() reads=reads+1; return originalRead() end
+view.selected=nil
+probe:OnUpdate(.1)
+probe:OnUpdate(.1)
+env.C_GamePad.GetDeviceMappedState=originalRead
+assert(reads==0 and view.selected==1 and probe.OnUpdate)
 stick.x,stick.y=1,-.5
 driverTick()
 probe:OnUpdate(.1)
@@ -485,11 +485,9 @@ stick.len=0
 driverTick()
 probe:OnUpdate(.1)
 assert(view.selected==3 and aRoute and not attrs.eqdDefault)
-assert(getfenv(latch).control.stage=="requested")
 bound,aRoute=nil,nil -- EUI's cancel owner clears all menu bindings.
 attrs.eqdWhy="escaped"
 menu:Hide(); menu:OnHide()
-assert(log[#log]:find("Combat close reason=escaped",1,true))
 attrs.eqdLatched=nil
 driverTick()
 assert(not header.retained and not header.palette)
@@ -535,14 +533,11 @@ rawset(env,"WorldMapFrame",map)
 local savedRoute=aRoute
 aRoute="MAP"
 probe:OnUpdate(.1)
-timers[.35]()
-assert(log[#log]:find("Focus settled map=true protected=false",1,true))
-assert(log[#log]:find("A=false retained=1",1,true))
+assert(not timers[.35] and header.retained==1)
 assert(not observer.visible and not camera.visible and not probe.OnUpdate)
 local mapTimeout=timers[20]
 map:Hide(); map:OnHide(); aRoute=savedRoute; tick()
 assert(observer.visible and probe.OnUpdate and view.selected==1 and timers[20]==mapTimeout)
-assert(log[#log]:find("Combat preview resumed. Slot=1",1,true))
 stick.x,stick.y=1,-.5
 driverTick(); probe:OnUpdate(.008)
 assert(view.selected==2)
@@ -552,7 +547,6 @@ rawset(env,"SettingsPanel",menu)
 tick()
 rawset(env,"SettingsPanel",nil)
 rawset(env,"WorldMapFrame",nil)
-local staleCheck=timers[.35]
 assert(not observer.visible and not camera.visible and not probe.OnUpdate)
 bound,aRoute=nil,nil
 menu:Hide(); menu:OnHide(); tick()
@@ -561,9 +555,6 @@ menu:Hide(); menu:OnHide(); tick()
 idle()
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(observer.visible)
-local last=#log
-staleCheck()
-assert(#log==last)
 local originalTimeout=timers[20]
 combat=false
 probe:OnEvent("PLAYER_REGEN_ENABLED")
@@ -680,7 +671,7 @@ open()
 env.C_GamePad.GetDeviceMappedState=function() error("device gone") end
 probe:OnUpdate(.1)
 idle()
-assert(chatCount==1)
+assert(chatCount==1 and env.MelotechEUIQuickdrawDB.log==nil)
 enable.set(false)
 assert(not sampler and not next(probe.events) and not enable.get())
 idle()

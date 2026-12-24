@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0
+
+- Remove routine saved traces, button and stick counters, movement speed tracking and diagnostic timers. Optional chat messages remain available.
+- Use the secure combat selection directly for preview. Check for a lost highlight without polling the device a second time.
+
 ## 0.11.5
 
 - Preserve the stick slot when a visible cursor hides off-center. Reject subsequent displacement from that hidden position. Out-of-combat Cursor mode only.
