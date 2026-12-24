@@ -58,6 +58,28 @@ Record commit, manifest version, client build, EUI version, date, steps, observe
 - [ ] Multiple menus, standalone integration, supported layouts and filtered or empty slots
 - [ ] Confirm the exact intended action and cancel without execution, including stale or mismatched targets
 
+## 1.0.0 readiness audit
+
+Static review of 0.11.5 (bc608ab). Local validation and simulated Lua tests passed. No live performance measurements or new combat results are implied.
+
+### Correctness before optimization
+
+- [ ] Verify that combat A cannot fire an unseen selection. In Probe.lua, stop removes preview updates while selectDownUp checks the secure palette and retained slot independently. The map guard only covers an already protected map. Test typing, other panels, interruption between press and release, timeout, combat transitions and stale input after reopening. Record actual EUI results and confirm normal controls return. Narrow supported behavior if safe confirmation cannot be guaranteed.
+- [ ] Reconcile the 20-second preview deadline and 90 secure samples with EUI's own menu lifetime. Verify expiry, B and reopen including after a map interruption. Do not simply remove safety bounds.
+- [ ] Test cursor hiding in combat separately. Outside combat verify real mouse movement, changed slots, failed clicks and cleanup of temporary eqdGX, eqdGY and eqdDefault. Verify multiple menus, conflicts, existing defaults and unsupported layouts preserve native controls.
+
+### Performance and simplicity
+
+- [ ] Keep diagnostic capture in a development build. Chat off still runs report, date formatting, saved log trimming, button traces, stick counts, peak tracking and movement speed reads. Preserve optional user messages without collecting routine telemetry.
+- [ ] With secure aim active, update already paints a changed retained slot. Remove redundant mapped-state reads and preview work in sample after confirming whether EUI redraws require a refresh. Retain focus guards. Check the 50 ms outside-combat sampling interval for missed flicks before changing it.
+- [ ] Measure disabled, enabled with menu closed, sustained aiming, rapid open/close and combat on the same client and hardware. Compare the beta and candidate against EUI alone. Record sample counts, instrumentation overhead, CPU, frame time, allocations, median and p95 latency to highlight, confirm and restore. Count wrong actions and dropped presses separately. Verify no idle OnUpdate, stuck overrides or accumulating callbacks after repeated toggles. Include the registered combat driver in idle measurements.
+
+### EUI integration boundary
+
+- [ ] Keep stick direction, retention, submenu navigation and camera handling independent of addon settings and logging. Isolate private EUI frame discovery, route validation and temporary attribute changes. Keep rendering, menu data, bindings and action execution with Quickdraw. Document secure and ordinary selection parity with shared input cases.
+- [ ] For an EUI port, identify where Quickdraw could accept a stick-selected slot in its own secure selector and clear it with its own menu state. List standalone workarounds that could then disappear. Avoid introducing a second menu model or a generic framework.
+- [ ] Declare the tested scope in the player README and complete the distribution checks below.
+
 ## Before distribution
 
 - [ ] Replace the diagnostic entry point with reviewed production code. Exclude test logging and tools.
