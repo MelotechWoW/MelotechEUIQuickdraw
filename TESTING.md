@@ -22,6 +22,10 @@ In-game pass (fcbf072). The user opened the world map with an action highlighted
 
 Simulated cases cover switching between two menus outside combat, a binding takeover, typing or timeout during A, reopening with a default in combat and exhausting the secure sample budget. These simulated cases still need live verification. Use harmless actions. Test changing menus, interruption and recovery, and check for blocked actions or Lua errors. Combat focus changes on unprotected frames and wall-clock timing still require live review.
 
+## Selection expiry (0.15.1, live retest pending)
+
+On 0.15.0 the user observed no unintended action but camera rotation resumed before Quickdraw closed. Test after 25 seconds with the menu still focused. Check movement, camera suppression, B, camera restoration and fresh selection on reopen. The ordinary selection expires after 20 seconds. In combat the protected sample budget governs confirmation.
+
 ## Baseline and evidence
 
 - 0.13.0 (309f2fd). User confirmed existing behavior passed in game.

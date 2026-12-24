@@ -346,6 +346,12 @@ bound=route
 assert(not tapA(function() view.palette=2 end))
 view.palette=1
 assert(not tapA(function() now=now+21 end))
+assert(listener.visible and bound==route and not tapA())
+listener:OnGamePadStick("Right")
+assert(not listener.pass)
+listener:OnGamePadStick("Movement")
+assert(listener.pass)
+menu:Hide(); menu:OnHide(); tick()
 idle()
 -- A second menu uses its own button, and never inherits a highlight.
 local firstAttrs,firstRoute,firstSelect=attrs,route,selectRoute
@@ -394,7 +400,12 @@ probe:OnEvent("PLAYER_LEAVING_WORLD")
 idle()
 probe:OnEvent("PLAYER_ENTERING_WORLD")
 open()
+probe:OnUpdate(.1)
 timers[20]()
+assert(listener.visible and bound==route and not tapA())
+rawset(env,"WorldMapFrame",menu)
+probe:OnUpdate(.1)
+rawset(env,"WorldMapFrame",nil)
 idle()
 open()
 combat=true
@@ -577,9 +588,10 @@ stick.len=0
 driverTick()
 assert(not header.palette and not header.retained)
 probe:OnUpdate(.008)
-assert(not observer.visible and not camera.visible and not probe.OnUpdate)
+assert(observer.visible and probe.OnUpdate and not edge(true) and not edge(false))
 timers[20]()
-assert(not observer.visible and not camera.visible and not probe.OnUpdate)
+assert(input("Right") and not input("Camera") and bound==route)
+assert(input("Left") and input("Movement"))
 bound,aRoute=nil,nil
 menu:Hide(); menu:OnHide(); tick()
 menu:Show(); latch(); menu:OnShow(); tick()

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.1
+
+- Keep camera suppression and B available when selection expires while Quickdraw still has focus. Follow the secure selection budget in combat.
+
 ## 0.15.0
 
 - Recheck A and B bindings before confirming outside combat. Discard a previous combat selection when another menu opens, including menus with their own default action.

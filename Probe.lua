@@ -459,18 +459,35 @@ local function sample()
     return true
 end
 
+-- EUI owns the menu lifetime. Expire only the choice, keeping camera
+-- suppression and native Cancel until close, focus loss or disable.
+local function expireSelection()
+    if active.expired then return end
+    active.expired = true
+    pressedCell, pressedSlot = nil, nil
+    if nest then pcall(leaveNest) end
+    pcall(restorePointer)
+    report("Selection expired. Press B and reopen Quickdraw.")
+end
+
 local function update(_, dt)
     if movementDue or cameraDue then resetSequence() end
-    if GetTime() >= deadline then return stop("timeout") end
     local okFocus, reason = pcall(blocked, active and active.combat)
     if not okFocus then return stop("focus check failed") end
     if reason then return stop(reason) end
+
+    if active.expired then return end
+    -- In combat the protected handler owns confirmation and its sample
+    -- budget. Never hide the preview while it can still confirm.
+    if not (active.combat and active.secureAim) and GetTime() >= deadline then
+        return expireSelection()
+    end
 
     -- The secure sample is authoritative. Paint a change on the first
     -- focused frame. Do not sample the same device again in ordinary Lua.
     if active.combat and active.secureAim then
         local header = active.secureAim
-        if header:GetAttribute("palette") == nil then return stop("secure aim ended") end
+        if header:GetAttribute("palette") == nil then return expireSelection() end
         if header:GetAttribute("retained") ~= target and not pcall(preview) then
             return stop("preview failed")
         end
@@ -512,7 +529,7 @@ local function beginMenu(arc, session)
     active = session
     events:SetScript("OnUpdate", update)
     C_Timer.After(menuSeconds, function()
-        if active == session then stop("timeout") end
+        if active == session and not (session.combat and session.secureAim) then expireSelection() end
     end)
 
     return session
@@ -931,9 +948,13 @@ end
 -- Validate the highlighted slot before forwarding a hardware click.
 local function validateSelection()
     local reason = blocked()
-    if reason or GetTime() >= deadline then
-        stop(reason or "timeout")
+    if reason then
+        stop(reason)
         return "Inactive"
+    end
+    if active.expired or GetTime() >= deadline then
+        expireSelection()
+        return "Selection expired"
     end
     local state = C_GamePad.GetDeviceMappedState()
     local right = state and state.sticks and state.sticks[2]
@@ -1030,7 +1051,7 @@ events:SetScript("OnEvent", function(_, event)
         releaseSticks()
         if active and active.combat then
             local ok, reason = pcall(blocked)
-            if not ok or reason or GetTime() >= deadline then
+            if not ok or reason then
                 stop("combat ended without focus")
             else
                 -- Keep this preview and its original deadline. No mid-menu A binding.
