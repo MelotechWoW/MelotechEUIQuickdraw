@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.4
+
+- Handle a hidden pointer snapping to screen center after opening at a visible cursor outside combat. Temporarily align EUI's internal eqdGX/eqdGY for native Select and restore them after the click. Client verification pending.
+
 ## 0.11.3
 
 - Restore a cleared stick highlight out of combat in Cursor mode while the pointer remains at its opening position. Preserve conflicting mouse selections.

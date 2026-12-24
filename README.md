@@ -1,6 +1,6 @@
 # Melotech: EUI Quickdraw Gamepad Support
 
-**Beta 1 · 0.11.3**
+**Beta 1 · 0.11.4**
 
 A controller extension for EllesmereUI Quickdraw on WoW Forever (interface 16001). It uses Quickdraw's own menu, action configuration and selection visuals. No shared Melotech addon or controller remapping is required.
 

@@ -49,7 +49,7 @@ local route = "CLICK EUIQuickdrawButton1:MiddleButton"
 local bound, driver, prior, escape = nil, nil, "", route
 local aRoute, priorA = nil, ""
 local selectRoute = "CLICK EUIQuickdrawButton1:RightButton"
-local x = 100
+local x, mouseVisible = 100, true
 local pendingTimers={}
 local function tick()
     local queue=pendingTimers
@@ -76,7 +76,7 @@ local env = {
         RegisterAddOnCategory=function(rows) category=rows end,
         NotifyUpdate=function(key) assert(key==category[1].key) end,
     },
-    UIParent={GetEffectiveScale=function() return 1 end},
+    UIParent={GetWidth=function() return 240 end, GetHeight=function() return 200 end, GetEffectiveScale=function() return 1 end},
     GetCursorPosition=function() return x,100 end,
     GetBindingKey=function(command) assert(command=="EUI_RADIAL1") return "SHIFT-INSERT" end,
     GetBindingAction=function(key)
@@ -121,13 +121,13 @@ local env = {
     EUIQuickdrawFrame=menu, SlashCmdList={},
     EUIQuickdrawButton1={GetAttribute=function(_,key) return attrs[key] end,
         SetAttribute=function(_,key,val)
-            assert((not combat or sandbox.executing) and (key=="eqdDefault" or key=="eqdArmed"))
+            assert((not combat or sandbox.executing) and (key=="eqdDefault" or key=="eqdArmed" or key=="eqdGX" or key=="eqdGY"))
             attrs[key]=val
         end},
     EllesmereUI={_ModuleNS={EllesmereUIQuickdraw={
         _qdInternals={CONFIRM_BUTTON="RightButton", CANCEL_BUTTON="MiddleButton"}
     }}},
-    IsCursorVisible=function() return true end,
+    IsCursorVisible=function() return mouseVisible end,
     C_GamePad={ButtonBindingToIndex=function(key) return key=="PAD1" and 0 or 1 end,
         GetDeviceMappedState=function()
         return {buttons={false,true},sticks={{len=0},stick}}
@@ -263,6 +263,12 @@ assert(not tapA() and view.selected==nil)
 x=100
 view.selected=3
 assert(tapA()==3 and attrs.eqdDefault==nil)
+assert(tapA(function() mouseVisible=false; x=120; view.selected=2 end)==3)
+assert(attrs.eqdGX==100 and attrs.eqdGY==100 and not attrs.eqdDefault)
+x=140
+assert(not tapA())
+mouseVisible=true
+x=100
 assert(tapA(nil,2)==3 and attrs.eqdDefault==2)
 assert(not tapA() and attrs.eqdDefault==2)
 attrs.eqdDefault=nil

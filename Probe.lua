@@ -121,18 +121,25 @@ local function pointerAtOrigin(button)
     local scale = tonumber(button:GetAttribute("eqdScale")) or 1
     local x, y = GetCursorPosition()
     local uiScale = UIParent:GetEffectiveScale()
-    if not gx or not gy or scale <= 0 or uiScale <= 0
-        or math.abs(x/uiScale - gx) >= scale or math.abs(y/uiScale - gy) >= scale then return false end
-    return true
+    if not gx or not gy or scale <= 0 or uiScale <= 0 then return false end
+    x, y = x/uiScale, y/uiScale
+    if math.abs(x-gx) < scale and math.abs(y-gy) < scale then return true end
+    -- A visible mouse can disappear and snap to screen center on pad input.
+    -- Never treat ordinary mouse motion as a controller transition.
+    if active.mouseOpen and not active.combat and not button:GetAttribute("eqdFixed")
+        and IsCursorVisible() == false and math.abs(x-UIParent:GetWidth()/2) < 1
+        and math.abs(y-UIParent:GetHeight()/2) < 1 then
+        return true, x, y
+    end
+    return false
 end
 
--- EUI can clear the highlight when switching input devices. Restore only
--- an empty selection inside the same unmoved gate used by native Select.
 local function retainHighlight()
     local selected = view:GetSelection()
     if selected == target then return true end
-    if selected == nil and not active.combat and observedButton
-        and not observedButton:GetAttribute("eqdFixed") and pointerAtOrigin(observedButton) then
+    if active.combat or not observedButton or observedButton:GetAttribute("eqdFixed") then return end
+    local stationary, snapX = pointerAtOrigin(observedButton)
+    if stationary and (selected == nil or snapX) then
         view:SetSelection(target)
         return view:GetSelection() == target
     end
@@ -261,6 +268,11 @@ local function disarm()
     confirm:SetAttribute("clickbutton", nil)
     if item.button:GetAttribute("eqdDefault") == item.slot then
         item.button:SetAttribute("eqdDefault", nil)
+    end
+    if item.x then
+        local b = item.button
+        if b:GetAttribute("eqdGX") == item.x then b:SetAttribute("eqdGX", item.gx) end
+        if b:GetAttribute("eqdGY") == item.y then b:SetAttribute("eqdGY", item.gy) end
     end
     handoff = nil
     report("Select cleanup slot=" .. item.slot .. " default=" ..
@@ -869,7 +881,7 @@ local function start()
     if not found or not arc then
         return report("No supported Quickdraw arc found.", true)
     end
-    local trial = beginTrial(arc, {})
+    local trial = beginTrial(arc, {mouseOpen=read(IsCursorVisible) == "true"})
     if not pcall(acquire) then return stop("listener unavailable") end
     C_Timer.After(0, function()
         if active ~= trial then return end
@@ -911,7 +923,10 @@ local function dryCheck()
     local right = state and state.sticks and state.sticks[2]
     if not right then return "No stick data" end
     local slot = aimedSlot(right)
-    if not slot then return "No direction" end
+    if not slot then
+        return "No direction target=" .. tostring(target) .. " highlight=" .. tostring(view:GetSelection())
+            .. " origin=" .. tostring(observedButton and pointerAtOrigin(observedButton))
+    end
     if slot ~= target or slot ~= view:GetSelection() then return "Aim and highlight differ" end
     if targetPalette ~= view:GetPaletteIndex() or targetCell ~= view:CellSlot(slot) then
         return "Menu changed"
@@ -920,7 +935,8 @@ local function dryCheck()
     if not button or button ~= observedButton then return "Route changed" end
     -- Mirror only the unmoved test from the installed EUI release snippet.
     -- Decline any existing default, cursor motion or changed layout.
-    if not pointerAtOrigin(button) then
+    local stationary, snapX, snapY = pointerAtOrigin(button)
+    if not stationary then
         return "Pointer moved or unknown"
     end
     if button:GetAttribute("eqdDefault") ~= nil then return "Existing default preserved" end
@@ -929,14 +945,14 @@ local function dryCheck()
         or ((button:GetAttribute("eqdArmed") or slot > view:ShownCount()) and not validChild(slot)) then
         return "Unsupported or changed layout"
     end
-    return "Stick slot " .. slot .. " | " .. selectRoute, slot
+    return "Stick slot " .. slot .. " | " .. selectRoute, slot, snapX, snapY
 end
 
 local function prepareSelect(click, down)
     local cell, previous = pressedCell, pressedSlot
     pressedCell, pressedSlot = nil, nil
     if click ~= "RightButton" or not active or not pending or InCombatLockdown() or handoff then return end
-    local reason, slot = dryCheck()
+    local reason, slot, snapX, snapY = dryCheck()
     if not slot then
         if not down then report("Select skipped: " .. reason, true) end
         return
@@ -952,6 +968,16 @@ local function prepareSelect(click, down)
     -- Backstop if the UI interrupts the normal PostClick cleanup.
     C_Timer.After(0, function() if handoff == item then disarm() end end)
     if handoff ~= item then return end
+    if snapX then
+        -- Match the native unmoved test for this one hardware release only.
+        local b = item.button
+        item.gx, item.gy = b:GetAttribute("eqdGX"), b:GetAttribute("eqdGY")
+        item.x, item.y = snapX, snapY
+        b:SetAttribute("eqdGX", snapX)
+        b:SetAttribute("eqdGY", snapY)
+        if b:GetAttribute("eqdGX") ~= snapX or b:GetAttribute("eqdGY") ~= snapY then return disarm() end
+        report("Hidden pointer recentered")
+    end
     item.button:SetAttribute("eqdDefault", slot)
     if item.button:GetAttribute("eqdDefault") ~= slot then return disarm() end
     report("Forwarding " .. reason)
