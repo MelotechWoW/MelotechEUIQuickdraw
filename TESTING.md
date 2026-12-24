@@ -22,11 +22,11 @@ In-game pass (fcbf072). The user opened the world map with an action highlighted
 
 Simulated cases cover switching between two menus outside combat, a binding takeover, typing or timeout during A, reopening with a default in combat and exhausting the secure sample budget. These simulated cases still need live verification. Use harmless actions. Test changing menus, interruption and recovery, and check for blocked actions or Lua errors. Combat focus changes on unprotected frames and wall-clock timing still require live review.
 
-## Selection expiry (0.15.1, live retest failed)
+## Selection expiry
 
 On 0.15.0 and 0.15.1 the user observed no unintended action but camera rotation resumed before Quickdraw closed. Test after 25 seconds with the menu still focused. Check movement, camera suppression, B, camera restoration and fresh selection on reopen. The ordinary selection expires after 20 seconds. In combat the protected sample budget governs confirmation.
 
-0.15.3 live trace showed a 47.425 second opening outside combat. Selection expired at 20.003 seconds. Both stick and camera events reached the listener afterward. Delivery alone does not verify suppression. In 0.15.4, test a fresh tilt after 25 idle seconds and verify highlighting, stationary camera, B and immediate camera restoration. Combat keeps its secure budget.
+0.15.3 live trace showed a 47.425 second opening outside combat. Selection expired at 20.003 seconds. Both stick and camera events reached the listener afterward. Delivery alone does not verify suppression. In 0.15.4 (dc17dab), the user reported that the out-of-combat 25-second retest passed. Highlighting resumed, the camera stayed stationary and B closed the menu. Combat expiry uses a separate secure budget and still needs live verification.
 
 ## Baseline and evidence
 
