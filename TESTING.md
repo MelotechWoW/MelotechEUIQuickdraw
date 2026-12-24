@@ -1,6 +1,8 @@
 # Client acceptance
 
-## Visible cursor (pending client verification)
+## Visible cursor
+
+23 Dec 2026, 0.11.5 (bc608ab). Out of combat, the user confirmed success with Open At set to Cursor. The log showed slot 4 previewed, the pointer hiding during A, native Quickdraw firing slot 4, and the temporary default and latch clearing. Combat cursor transitions remain unverified.
 
 Outside combat, open at Cursor with the mouse visible and stationary. Hold B briefly and release. Reopen with the cursor visible, aim at a harmless action with the stick, release the stick and hold A briefly then release. Compare the saved button routes and EUI results after reload. Repeat at Fixed Position for comparison if needed.
 
