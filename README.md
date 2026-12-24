@@ -1,8 +1,12 @@
 # Melotech: EUI Quickdraw Gamepad Support
 
-**Beta · 0.16.1 · WoW Forever**
+**1.0.0 · WoW Forever**
 
 Use your right stick to choose actions from your EllesmereUI Quickdraw menus while you keep moving with the left stick. Your menus, actions and opening key stay the same.
+
+## Installation
+
+Install EllesmereUI with Quickdraw enabled. For manual installation, download the addon ZIP from [GitHub Releases](https://github.com/MelotechWoW/MelotechEUIQuickdraw/releases) and extract it into your Forever client's `Interface\AddOns` folder. Check that `MelotechEUIQuickdraw\MelotechEUIQuickdraw.toc` is directly inside that folder. Start WoW and enable the addon in the AddOns list.
 
 ## Get started
 
@@ -22,13 +26,13 @@ Use your right stick to choose actions from your EllesmereUI Quickdraw menus whi
 
 **To open a submenu**, point at its icon, let the stick return to center, then aim again. If the icons form several rings, push the stick all the way out and sweep it across the submenu. Release when the action you want lights up, then press **A**.
 
-## Tips for the beta
+## Tips and limitations
 
 - Keep the mouse still while aiming. If you use **Open At → Cursor**, you can leave that setting on.
 - Outside combat, a selection clears after 20 seconds without aiming. Move the right stick again to choose another action. In combat, press **B** and reopen Quickdraw if selection expires.
 - If A or B already has a conflicting binding, gamepad support may stay inactive. Check your bindings before trying again.
-- In combat, use a full circle and wait for the highlight before pressing **A**. Close Quickdraw with **B** before opening the map or another window. Combat submenus are experimental. Aim at the submenu, center the stick until it opens, then aim at a child and wait for its highlight before pressing **A**. Opening at a visible cursor in combat is still untested.
-- This beta has been tested with the full EllesmereUI suite. Standalone Quickdraw and other menu layouts are unverified.
+- In combat, use a full circle and wait for the highlight before pressing **A**. Close Quickdraw with **B** before opening the map or another window. Some submenu icons are close together. Aim at the submenu, center the stick until it opens, then aim at a child and wait for its highlight before pressing **A**. Opening at a visible cursor in combat is still untested.
+- Gamepad support has been tested with the full EllesmereUI suite. Standalone Quickdraw and other menu layouts are unverified.
 
 ## Settings
 

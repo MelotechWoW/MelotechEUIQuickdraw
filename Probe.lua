@@ -1148,7 +1148,7 @@ local function registerOptions()
     local enabled = Settings.RegisterProxySetting(category, enabledVariable, Settings.VarType.Boolean,
         "Enable gamepad support", false, function() return db.enabled end, setEnabled)
     Settings.CreateCheckbox(category, enabled,
-        "Use the right stick to aim, A to select and B to cancel. Change outside combat. Beta " .. version)
+        "Use the right stick to aim, A to select and B to cancel. Change outside combat. Version " .. version)
     local chat = Settings.RegisterProxySetting(category, addonName .. "_Chat", Settings.VarType.Boolean,
         "Show diagnostic messages in chat", false, function() return db.chat end,
         function(on) db.chat = on end)

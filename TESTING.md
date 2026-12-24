@@ -1,5 +1,9 @@
 # Client acceptance
 
+## 1.0.0 local candidate
+
+Pending in-game acceptance. Controller behavior is unchanged from 0.16.1. Verify settings persistence, aim and release, A/B, movement, camera restoration and a submenu in ordinary combat. Watch for Lua errors or blocked actions. Avoid opening another window while the menu is active in combat. Native CurseForge packaging remains unverified until the first approved tag.
+
 ## Visible cursor
 
 23 Dec 2026, 0.11.5 (bc608ab). Out of combat, the user confirmed success with Open At set to Cursor. The log showed slot 4 previewed, the pointer hiding during A, native Quickdraw firing slot 4, and the temporary default and latch clearing. Combat cursor transitions remain unverified.
@@ -173,3 +177,18 @@ Aim at a submenu entry, center the stick, then aim at a child icon. For multiple
 WoW reads the Lua file to display settings and provide `/meqd`. When disabled at login, no controller frames, hooks or gameplay events are initialized. Disabling mid-session stops input, event handling and secure sampling. Already installed hooks remain dormant until `/reload`. Disable the entire addon in WoW’s addon manager to prevent loading its settings too.
 
 If disabled, run `/meqd` once to enable controller support for this account. It stays enabled across reloads and logins. Run `/meqd` again to disable it immediately. Outside combat, a centered choice expires after 20 seconds of inactivity. Tilt again to resume. Outside combat, open Quickdraw normally, aim and release the stick. Keeping the mouse still, tap A on a harmless action within 20 seconds. If the menu stays open, cancel with B. No profile edits are required. Unsupported or conflicting bindings skip the trial.
+
+## Native CurseForge pilot
+
+Configure the public GitHub source, automatic packaging for tags only and the private webhook per [CurseForge instructions](https://support.curseforge.com/support/solutions/articles/9000197281-automatic-packaging). Confirm the required EllesmereUI relation (1477613) on the first file. Never store the webhook URL or token in this repository.
+
+Before creating any remote tag, check the approved SHA on origin, run the checks and preview the DevKit release with RELEASE.md. Reserve tags for approved releases only. Plain version tags are stable on CurseForge. Do not publish this beta with DevKit's plain tag. Keep tag creation restricted. Never use a test tag on the connected repository.
+
+The tag may trigger CurseForge before GitHub assets are available. Check deliveries, both file listings, Forever detection, notes, dependency, license and extracted runtime files independently. If either side fails, preserve the tag and repair only the missing side at the same SHA. Never retag or blindly retry. GitHub's permanent ZIP remains independent. The archives may have different hashes. No separate upload integration runs for this pilot.
+
+
+## Live frame audit, 0.16.1 (0ca4b7c), 2026-12-24
+
+Forever, interface 16001. DevKit full observer with menu visibility counters on a temporary copy. In 60 seconds of normal play, 15,375 frames averaged 3.902 ms. P95 was at most 5 ms, maximum 18 ms and none exceeded 50 ms. Two visible openings totaled 647 frames over 2.507 seconds (3.875 ms mean). The other 14,728 frames averaged 3.904 ms. Estimated observer body cost was 3.488 microseconds/frame. All five runtime hashes matched clean source after restoration.
+
+No evident frame-time regression during these brief openings. This whole-client observation cannot isolate addon CPU, memory, combat costs or input latency. No matched disabled baseline was captured.

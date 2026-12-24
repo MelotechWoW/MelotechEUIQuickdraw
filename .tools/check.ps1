@@ -39,7 +39,15 @@ foreach ($file in $files -like '*.toc') {
 }
 if ("## $version" -cnotin (Get-Content CHANGELOG.md)) { throw 'Missing changelog section' }
 $meta = Get-Content .pkgmeta
-if ("package-as: $name" -cnotin $meta) { throw 'Package root mismatch' }
+# Check the tag packager's source inputs separately from the GitHub ZIP.
+$notes = Get-Content RELEASE.md
+if ($notes[0] -cne "## $version" -or !($notes -match '^\S.+$' | Select-Object -Skip 1)) { throw 'Review release notes' }
+if ((Get-Content CHANGELOG.md | Where-Object { $_ -match '^## ' } | Select-Object -First 1) -cne "## $version") { throw 'Latest changelog version mismatch' }
+$rules = ($meta | Where-Object { $_ -and $_ -notmatch '^#' }) -join "`n"
+$prefix = "package-as: $name`nrequired-dependencies:`n  - 1477613-ellesmereui`nmanual-changelog: RELEASE.md`nignore:`n"
+if (!$rules.StartsWith($prefix)) { throw 'Review CurseForge dependency, notes and ignore section' }
+$meta = $rules.Substring($prefix.Length) -split "`n"
+if ($meta -cmatch '^(?!  - [A-Za-z0-9._-]+$)') { throw 'Unexpected packaging directive' }
 foreach ($file in $files) {
     if ($file -match '(^|/)(\.env($|\.)|.*\.(pem|key|pfx|bak|zip|log)$)') { throw "Private or generated file $file" }
     $root = $file.Split('/')[0]
