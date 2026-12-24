@@ -8,7 +8,8 @@
 - 0.9.5, 2f8bead — four-slot combat ARC. Map redirected A. On closing the map, A returned with slot 2 retained and preview stopped. B canceled without execution, 35 samples recorded and bindings restored.
 - 0.9.6, deb4e0d — four-slot combat ARC resumed on slot 2 after map closure, moved to 3 and 1, then canceled with no action.
 - 0.10.0, c427044 — four-slot ARC opened nine native children in two rings. User reached only the two outer icons.
-- Pending 0.10.1 — verify all nine children at full tilt and cancel. Simulated full-tilt sweep covers both rows and the angle seam.
+- 0.10.1, 4b57142 — user confirmed full-tilt navigation across the raid-marker submenu.
+- Pending 0.11.0 beta — check the native AddOns panel, saved toggles across reload, quiet chat, and disabled behavior. Verify no active sampling or gameplay events. No measured zero-overhead claim.
 - Release blocker — simulated map focus stopped the visual listener but a latched menu still accepted secure A for the prior slot. No live action test requested. Close with B before switching focus.
 
 - 23 Dec 2026, 0.9.1 (bfec4cb). User confirmed combat A while holding aim. Menu 1 previewed and fired slot 1, closed, cleared the temporary default and restored PAD1, PAD2 and Escape. All 350 right-stick events had matching camera interceptions. Releasing the stick before pressing A remains unsupported.

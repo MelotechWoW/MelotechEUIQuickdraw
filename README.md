@@ -1,6 +1,6 @@
 # Melotech: EUI Quickdraw Gamepad Support
 
-An experimental controller extension for EllesmereUI Quickdraw on WoW Forever (interface 16001). It uses Quickdraw's own menu, action configuration and selection visuals. No shared Melotech addon or controller remapping is required.
+A beta controller extension for EllesmereUI Quickdraw on WoW Forever (interface 16001). It uses Quickdraw's own menu, action configuration and selection visuals. No shared Melotech addon or controller remapping is required.
 
 **Experimental live confirmation.** A delegates the selected slot to Quickdraw's secure Select button. Any configured action in that slot can execute. B follows Quickdraw's Cancel route. For a stationary pointer and a menu without a configured default, the addon temporarily supplies the slot via EUI's internal eqdDefault attribute during the click. It does not edit profiles. This private interface can change on EUI updates.
 
@@ -10,9 +10,15 @@ For toggled ARC menus opened in combat, B uses Quickdraw’s native Cancel butto
 
 Aim at a submenu entry, center the stick, then aim at a child icon. For multiple rings, sweep at full tilt across the submenu. All children share one sweep in angular order, with wider aiming zones for closely spaced icons. Center again to retain the child. B closes Quickdraw. A delegates a verified child to native Select. This uses Quickdraw's internal eqdArmed attribute, claim geometry and HitTest. Combat submenu support is pending.
 
+## Beta settings
+
+Open **Options → AddOns → Melotech EUI Quickdraw**. Enable gamepad support outside combat. Show diagnostic messages in chat is a separate account setting and defaults off. The bounded test log remains available while enabled.
+
+WoW reads the Lua file to display settings and provide `/meqd`. When disabled at login, no controller frames, hooks or gameplay events are initialized. Disabling mid-session stops input, event handling and secure sampling. Already installed hooks remain dormant until `/reload`. Disable the entire addon in WoW’s addon manager to prevent loading its settings too.
+
 ## Try the current diagnostic
 
-Run `/meqd` once to enable controller support for this account. It stays enabled across reloads and logins. Run `/meqd` again to disable it immediately. Each eligible opening starts a fresh 20-second trial. Outside combat, open Quickdraw normally, aim and release the stick. Keeping the mouse still, tap A on a harmless action within 20 seconds. If the menu stays open, cancel with B. Use `/reload` to flush the bounded log. No profile edits are required. Unsupported or conflicting bindings skip the trial.
+If disabled, run `/meqd` once to enable controller support for this account. It stays enabled across reloads and logins. Run `/meqd` again to disable it immediately. Each eligible opening starts a fresh 20-second trial. Outside combat, open Quickdraw normally, aim and release the stick. Keeping the mouse still, tap A on a harmless action within 20 seconds. If the menu stays open, cancel with B. Use `/reload` to flush the bounded log. No profile edits are required. Unsupported or conflicting bindings skip the trial.
 
 Only the installed EUI suite has been exercised. Standalone compatibility and other layouts remain unverified. Disabling this addon leaves Quickdraw's settings in place.
 

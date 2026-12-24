@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+- Add a native AddOns options panel with saved gamepad and chat toggles. Chat defaults off. Keep /meqd synchronized with the panel.
+- Defer controller initialization until enabled. Disable runtime events, input listeners and the secure sampling driver on opt-out.
+
 ## 0.10.1
 
 - Make every row of an ARC submenu reachable at full stick tilt by ordering children by angle. Leave single-row hit testing unchanged.

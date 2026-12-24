@@ -1,6 +1,9 @@
 local addonName = ...
 local version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "unknown"
 
+-- WoW loads the settings entry point on login. Defer all controller frames,
+-- secure handlers and game events until the first opt-in.
+local function createController()
 -- Controller route test. EUI owns the action data and execution.
 local listener = CreateFrame("Frame", nil, UIParent)
 listener:Hide()
@@ -20,7 +23,7 @@ local function report(message, announce)
     local log = db.log
     log[#log + 1] = date("%Y-%m-%d %H:%M:%S") .. " " .. message
     if #log > 100 then table.remove(log, 1) end
-    if announce then print("|cff66ccffMelotech Quickdraw|r " .. message) end
+    if announce and db.chat == true then print("|cff66ccffMelotech Quickdraw|r " .. message) end
 end
 
 local function read(fn, ...)
@@ -432,7 +435,7 @@ stop = function(reason)
     report("Released (" .. reason .. "). " .. table.concat(summary, " "))
     if reason == "hidden" then
         C_Timer.After(0, function()
-            if not active and not menu:IsVisible() then
+            if enabled and not active and not menu:IsVisible() then
                 bindings("Closed")
                 if button then
                     report("Quickdraw result=" .. read(button.GetAttribute, button, "eqdWhy")
@@ -544,7 +547,7 @@ end
 
 -- EUI stamps eqdOwner before eqdLatched and clears the cancel frame's
 -- bindings on teardown. Add only a non-priority alias on that same owner.
-local combatHeader, wrapped = nil, {}
+local combatHeader, wrapped, sampling = nil, {}, false
 -- The protected click reads hardware state directly. A visual highlight
 -- from ordinary Lua is never used as authority for a combat action.
 -- Forever's SecureStateDriver resolves changed attributes on its own
@@ -688,7 +691,10 @@ local function configureCombat()
     if not combatHeader then
         combatHeader = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
         combatHeader:SetAttribute("_onstate-meqdaim", sampleAim)
+    end
+    if not sampling then
         RegisterStateDriver(combatHeader, "meqdaim", "[combat] pulse; off")
+        sampling = true
     end
     -- Only already-protected frames are readable from secure code in combat.
     -- Never change the protection status or load the map on our own.
@@ -764,6 +770,7 @@ local function inspectCombat(token)
 end
 
 local function closed()
+    if not enabled then return end
     local token = combatOpening
     combatOpening = nil
     stop("hidden")
@@ -773,7 +780,7 @@ local function closed()
         report("Combat close reason=" .. read(button.GetAttribute, button, "eqdWhy")
             .. " slot=" .. read(button.GetAttribute, button, "eqdIdx"))
         C_Timer.After(0, function()
-            if not combatOpening and not active then
+            if enabled and not combatOpening and not active then
                 report("Combat default after close=" .. read(button.GetAttribute, button, "eqdDefault"))
                 bindings("After combat close")
                 refreshCombat()
@@ -819,11 +826,6 @@ local function start()
     end)
 end
 
-probe:RegisterEvent("PLAYER_LOGIN")
-probe:RegisterEvent("PLAYER_REGEN_ENABLED")
-probe:RegisterEvent("PLAYER_REGEN_DISABLED")
-probe:RegisterEvent("PLAYER_LEAVING_WORLD")
-probe:RegisterEvent("PLAYER_LOGOUT")
 local function locateMenu()
     local registry = EllesmereUI and EllesmereUI._ModuleNS
     local module = registry and registry.EllesmereUIQuickdraw
@@ -924,8 +926,6 @@ local function attach()
     return true
 end
 
-probe:RegisterEvent("PLAYER_ENTERING_WORLD")
-probe:RegisterEvent("UPDATE_BINDINGS")
 probe:SetScript("OnEvent", function(_, event)
     if event == "UPDATE_BINDINGS" then
         if not pending then refreshCombat() end
@@ -952,12 +952,6 @@ probe:SetScript("OnEvent", function(_, event)
         releaseBindings()
         return refreshCombat()
     end
-    if event == "PLAYER_LOGIN" then
-        report(version .. " loaded.")
-        enabled = MelotechEUIQuickdrawDB.enabled == true
-        if enabled then attach(); refreshCombat() end
-        return
-    end
     if event == "PLAYER_ENTERING_WORLD" then
         if enabled and not attach() then report("Quickdraw controller support unavailable.") end
         refreshCombat()
@@ -966,22 +960,112 @@ probe:SetScript("OnEvent", function(_, event)
     stop(event)
 end)
 
+return function(on)
+    if on == enabled then return end
+    enabled = on
+    if on then
+        report(version .. " loaded.")
+        probe:RegisterEvent("PLAYER_REGEN_ENABLED")
+        probe:RegisterEvent("PLAYER_REGEN_DISABLED")
+        probe:RegisterEvent("PLAYER_LEAVING_WORLD")
+        probe:RegisterEvent("PLAYER_LOGOUT")
+        probe:RegisterEvent("PLAYER_ENTERING_WORLD")
+        probe:RegisterEvent("UPDATE_BINDINGS")
+        attach()
+        refreshCombat()
+        report("Controller support on.", true)
+    else
+        probe:UnregisterAllEvents()
+        combatOpening = nil
+        stop("disabled")
+        disarm()
+        releaseBindings()
+        if combatHeader then
+            combatHeader:SetAttribute("ready", nil)
+            combatHeader:SetAttribute("allowA", nil)
+            combatHeader:SetAttribute("palette", nil)
+            combatHeader:SetAttribute("retained", nil)
+            if sampling then
+                UnregisterStateDriver(combatHeader, "meqdaim")
+                sampling = false
+            end
+        end
+        report("Controller support off.", true)
+    end
+end
+end
+
+local panel = CreateFrame("Frame")
+panel:Hide()
+local db, controller, enableBox, chatBox, status
+local function sync(message)
+    enableBox:SetChecked(db.enabled == true)
+    chatBox:SetChecked(db.chat == true)
+    status:SetText(message or (db.enabled and "Gamepad support is on." or "Gamepad support is off."))
+end
+
+local function setEnabled(on)
+    if InCombatLockdown() then
+        sync("Change gamepad support after combat.")
+        return
+    end
+    if on and not controller then controller = createController() end
+    db.enabled = on
+    if controller then controller(on) end
+    sync()
+end
+
+local function label(parent, font, text, x, y)
+    local line = parent:CreateFontString(nil, "ARTWORK", font)
+    line:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    line:SetText(text)
+    return line
+end
+
+local function checkbox(y, title, action)
+    local box = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    box:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, y)
+    box:SetHitRectInsets(0, -240, 0, 0)
+    label(box, "GameFontHighlight", title, 37, -8)
+    box:SetScript("OnClick", function(self) action(not not self:GetChecked()) end)
+    return box
+end
+
 SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"
 SlashCmdList.MELOTECHEUIQUICKDRAW = function()
-    if InCombatLockdown() then return report("Toggle controller support after combat.", true) end
-    report(version .. " /meqd received.")
-    if enabled then
-        combatOpening = nil
-        enabled = false
-        MelotechEUIQuickdrawDB.enabled = false
-        stop("disabled")
-        refreshCombat()
-        return report("Controller support off.", true)
-    end
-    if not attach() then return report("Quickdraw or gamepad API unavailable.", true) end
-    enabled = true
-    MelotechEUIQuickdrawDB.enabled = true
-    refreshCombat()
-    bindings("Before")
-    report("Controller support on. Open Quickdraw normally. /meqd turns it off.", true)
+    if db then setEnabled(not db.enabled) end
 end
+
+panel:RegisterEvent("PLAYER_LOGIN")
+panel:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    if type(MelotechEUIQuickdrawDB) ~= "table" then MelotechEUIQuickdrawDB = {} end
+    db = MelotechEUIQuickdrawDB
+    db.enabled = db.enabled == true
+    db.chat = db.chat == true
+    label(panel, "GameFontNormalLarge", "Melotech EUI Quickdraw", 16, -16)
+    label(panel, "GameFontHighlightSmall", "Gamepad support  |  Beta " .. version, 17, -44)
+    enableBox = checkbox(-82, "Enable gamepad support", setEnabled)
+    label(panel, "GameFontHighlightSmall", "Use the right stick to aim, A to select and B to cancel.", 53, -115)
+    chatBox = checkbox(-149, "Show diagnostic messages in chat", function(on)
+        db.chat = on
+        sync()
+    end)
+    label(panel, "GameFontHighlightSmall", "Only affects Melotech Quickdraw messages.", 53, -182)
+    status = label(panel, "GameFontNormal", "", 17, -226)
+    panel:SetScript("OnShow", function() sync() end)
+    local category = Settings.RegisterCanvasLayoutCategory(panel, "Melotech EUI Quickdraw")
+    Settings.RegisterAddOnCategory(category)
+    sync()
+    if db.enabled then
+        if InCombatLockdown() then
+            self:RegisterEvent("PLAYER_REGEN_ENABLED")
+            self:SetScript("OnEvent", function()
+                self:UnregisterAllEvents()
+                if db.enabled then setEnabled(true) end
+            end)
+        else
+            setEnabled(true)
+        end
+    end
+end)

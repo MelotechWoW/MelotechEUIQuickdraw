@@ -6,6 +6,12 @@ local frames, timers, now, combat = {}, {}, 0, false
 local function noop() end
 local function frame()
     local f = { SetSize=noop, SetPoint=noop, RegisterEvent=noop, EnableMouse=noop, RegisterForClicks=noop }
+    f.SetHitRectInsets=noop
+    function f:RegisterEvent(event) self.events=self.events or {}; self.events[event]=true end
+    function f:UnregisterAllEvents() self.events={} end
+    function f:SetChecked(on) self.checked=on end
+    function f:GetChecked() return self.checked end
+    function f:CreateFontString() return {SetPoint=noop,SetText=noop} end
     function f:SetScript(key, handler) self[key] = handler end
     f.HookScript = f.SetScript
     function f:SetFrameStrata(layer) self.layer=layer end
@@ -51,7 +57,15 @@ local function tick()
     for _,cb in ipairs(queue) do cb() end
 end
 local proxy, before, after, sandbox
+local chatCount, sampler, category = 0
 local env = {
+    Settings={
+        RegisterCanvasLayoutCategory=function(panel,name)
+            assert(name=="Melotech EUI Quickdraw")
+            return panel
+        end,
+        RegisterAddOnCategory=function(panel) category=panel end,
+    },
     UIParent={GetEffectiveScale=function() return 1 end},
     GetCursorPosition=function() return x,100 end,
     GetBindingKey=function(command) assert(command=="EUI_RADIAL1") return "SHIFT-INSERT" end,
@@ -64,11 +78,14 @@ local env = {
         return ""
     end,
     RegisterStateDriver=function(owner, state, condition)
-        if state=="meqdaim" then assert(condition=="[combat] pulse; off" and owner["_onstate-meqdaim"]); return end
+        if state=="meqdaim" then assert(not sampler); sampler=owner; assert(condition=="[combat] pulse; off" and owner["_onstate-meqdaim"]); return end
         assert(state=="combat" and condition=="[combat] yes; no")
         driver=owner
     end,
-    UnregisterStateDriver=function(owner) assert(owner==driver) driver=nil end,
+    UnregisterStateDriver=function(owner,state)
+        if state=="meqdaim" then assert(sampler==owner); sampler=nil; return end
+        assert(owner==driver); driver=nil
+    end,
     SetOverrideBindingClick=function(owner, priority, key, name, click)
         assert(owner==driver and not priority and not combat)
         if key=="PAD1" then
@@ -85,7 +102,7 @@ local env = {
     end,
     CreateFrame=function() local f=frame() frames[#frames+1]=f return f end,
     InCombatLockdown=function() return combat end,
-    GetTime=function() return now end, date=os.date, print=noop,
+    GetTime=function() return now end, date=os.date, print=function() chatCount=chatCount+1 end,
     C_Timer={After=function(delay, cb) if delay==0 then table.insert(pendingTimers,cb) else timers[delay]=cb end end},
     C_AddOns={GetAddOnMetadata=function(name, key)
         assert(name==addon and key=="Version")
@@ -145,7 +162,24 @@ setmetatable(env, {__index=_G, __newindex=function(t,k,v)
 end})
 local chunk = assert(loadfile("Probe.lua"))
 setfenv(chunk, env)(addon, {})
-local listener, probe, confirm, observer, camera = unpack(frames)
+assert(#frames==1)
+local panel=frames[1]
+panel:OnEvent("PLAYER_LOGIN")
+local enable,chat=frames[2],frames[3]
+local press=env.SlashCmdList.MELOTECHEUIQUICKDRAW
+assert(category==panel and not enable.checked and not chat.checked)
+assert(#frames==3 and not menu.OnShow and not sampler and not next(panel.events))
+enable:SetChecked(true); enable:OnClick()
+assert(enable.checked and sampler and chatCount==0)
+local listener, probe, confirm, observer, camera = unpack(frames,4)
+chat:SetChecked(true); chat:OnClick()
+assert(env.MelotechEUIQuickdrawDB.chat)
+combat=true; press(); combat=false
+assert(enable.checked and sampler)
+press()
+assert(not enable.checked and not sampler and not next(probe.events) and chatCount==1)
+chat:SetChecked(false); chat:OnClick()
+assert(not env.MelotechEUIQuickdrawDB.chat)
 local function tapA(beforeRelease, replacement)
     confirm:PreClick("RightButton",true)
     assert(not confirm.type)
@@ -163,10 +197,8 @@ local function tapA(beforeRelease, replacement)
     assert(not confirm.type and not confirm.clickbutton and not confirm.macrotext)
     return slot
 end
-probe:OnEvent("PLAYER_LOGIN")
 local log = env.MelotechEUIQuickdrawDB.log
 assert(log[1]:find(version.." loaded",1,true))
-local press = env.SlashCmdList.MELOTECHEUIQUICKDRAW
 local function idle()
     assert(not observer.visible and not camera.visible)
     assert(not probe.OnUpdate and not listener.visible and not bound and not aRoute)
@@ -178,8 +210,8 @@ local function open()
     assert(listener.visible and aRoute and bound==route and probe.OnUpdate)
 end
 idle()
-assert(not menu.OnShow)
 press("")
+assert(enable.checked and sampler and chatCount==1)
 assert(env.MelotechEUIQuickdrawDB.enabled)
 latch()
 idle()
@@ -274,8 +306,8 @@ assert(env.MelotechEUIQuickdrawDB.enabled == false)
 combat=true; latch(); idle(); combat=false
 menu:OnShow(); tick()
 idle()
-env.MelotechEUIQuickdrawDB.enabled = true
-probe:OnEvent("PLAYER_LOGIN")
+enable:SetChecked(true); enable:OnClick()
+assert(sampler and probe.events.UPDATE_BINDINGS)
 open()
 stale()
 assert(probe.OnUpdate and listener.visible)
@@ -613,5 +645,9 @@ idle()
 open()
 env.C_GamePad.GetDeviceMappedState=function() error("device gone") end
 probe:OnUpdate(.1)
+idle()
+assert(chatCount==1)
+enable:SetChecked(false); enable:OnClick()
+assert(not sampler and not next(probe.events) and not enable.checked)
 idle()
 print("Lua smoke tests passed")
