@@ -82,7 +82,8 @@ local env = {
     end,
     ClearOverrideBindings=function(owner)
         assert(not combat and owner==driver)
-        bound,aRoute=nil,nil
+        if aRoute then bound=nil end -- clearing our owner leaves EUI combat bindings intact
+        aRoute=nil
     end,
     CreateFrame=function() local f=frame() frames[#frames+1]=f return f end,
     InCombatLockdown=function() return combat end,
@@ -328,11 +329,22 @@ menu:Hide(); menu:OnHide(); tick()
 idle()
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(cursor)
-bound=nil
+local originalTimeout=timers[20]
 combat=false
 probe:OnEvent("PLAYER_REGEN_ENABLED")
-assert(not cursor and not probe.OnUpdate)
+assert(not cursor and probe.OnUpdate and listener.visible and not aRoute and bound==route)
+assert(originalTimeout==timers[20] and getfenv(latch).control.ready)
+listener:OnGamePadStick("Right")
+assert(not listener.pass)
+listener:OnGamePadStick("Movement")
+assert(listener.pass)
+stick.x,stick.y,stick.len=0,1,1
+probe:OnUpdate(.1)
+assert(view.selected==1)
+bound=nil
 menu:Hide(); menu:OnHide(); tick()
+idle()
+assert(getfenv(latch).control.ready)
 assert(not driver)
 prior="JUMP"
 probe:OnEvent("UPDATE_BINDINGS")

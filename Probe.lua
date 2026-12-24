@@ -282,6 +282,14 @@ local function sample()
     if not state or not state.sticks then return false end
     local right = state.sticks[2]
     if not right then return false end
+    if active.combat and right.len >= 0.35 then
+        local state = read(IsGamePadCursorControlEnabled)
+        if active.cursorAtAim ~= state then
+            active.cursorAtAim = state
+            report("Combat aim cursor=" .. state)
+        end
+        if state == "false" then cursorOwned = false end
+    end
     peak = math.max(peak, right.len)
     preview(right)
     local left = state.sticks[1]
@@ -363,8 +371,11 @@ local combatCancel = [[
     control:SetAttribute("stage", "requested")
 ]]
 
+local combatOpening
 local function configureCombat()
     if InCombatLockdown() then return end
+    -- Quickdraw still owns B if combat ended with its menu open.
+    if enabled and combatOpening and combatOpening.button and visible(menu) then return end
     if combatHeader then combatHeader:SetAttribute("ready", nil) end
     if not enabled or not menu or not SecureHandlerWrapScript then return end
     local ns = EllesmereUI and EllesmereUI._ModuleNS and EllesmereUI._ModuleNS.EllesmereUIQuickdraw
@@ -390,7 +401,6 @@ local function refreshCombat()
 end
 
 -- Observe EUI's actual routes after the secure click.
-local combatOpening
 local function inspectCombat(token)
     if token ~= combatOpening or not enabled or not InCombatLockdown() or not visible(menu) then return end
     report("Combat B stage=" .. tostring(combatHeader and combatHeader:GetAttribute("stage"))
@@ -416,7 +426,12 @@ local function closed()
         local button = token.button
         report("Combat close reason=" .. read(button.GetAttribute, button, "eqdWhy")
             .. " slot=" .. read(button.GetAttribute, button, "eqdIdx"))
-        C_Timer.After(0, function() if not combatOpening and not active then bindings("After combat close") end end)
+        C_Timer.After(0, function()
+            if not combatOpening and not active then
+                bindings("After combat close")
+                refreshCombat()
+            end
+        end)
     end
 end
 
@@ -569,8 +584,21 @@ probe:SetScript("OnEvent", function(_, event)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
-        if active and active.combat then stop("combat ended") end
         releaseCursor()
+        if active and active.combat then
+            local ok, reason = pcall(blocked)
+            if not ok or reason or GetTime() >= deadline then
+                stop("combat ended without focus")
+            else
+                -- Keep this preview and its original deadline. No mid-menu A binding.
+                active.combat = false
+                if pcall(acquire) then
+                    report("Combat ended. Stick listener resumed.")
+                else
+                    stop("listener unavailable")
+                end
+            end
+        end
         disarm()
         releaseBindings()
         return refreshCombat()

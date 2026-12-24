@@ -2,7 +2,8 @@
 
 ## Baseline and evidence
 
-- Pending 0.8.0 — in combat verify highlight, retention, walking, camera suppression, B cancel, camera return and no blocked actions. Do not confirm during preview.
+- Pending 0.8.1 — distinguish camera movement during combat from movement after combat ends with Quickdraw still open. Verify B closes and camera returns.
+- 0.8.0, 1a38965 — all three slots previewed. User observed camera rotation and walking. Cursor enabled at open. Preview stopped at combat exit four seconds before menu close. Timing of camera movement unknown.
 
 - 23 Dec 2026, 0.7.1 (0b1ca7f). In combat, menu 1 (three-slot ARC) reached PostClick stage requested. B matched native Cancel (EUIQuickdrawButton1:MiddleButton). The user confirmed closure. The log showed escaped, no slot, PAD1 and PAD2 unbound and Escape restored to TOGGLEGAMEMENU.
 - 0.7.0, 7e970a7 — combat menu 1 prepared but PAD2 was unbound while native Cancel was active. B cleared the target and left Quickdraw open.

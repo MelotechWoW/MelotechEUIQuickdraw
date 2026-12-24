@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- Resume normal stick handling if combat ends during preview. Preserve the original timeout and log cursor state during combat aim.
+
 ## 0.8.0
 
 - Preview and retain right-stick aim in combat using the existing Quickdraw ARC highlight. Test temporary cursor control for camera suppression. Combat A remains unsupported.
