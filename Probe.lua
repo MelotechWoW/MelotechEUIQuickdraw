@@ -116,15 +116,37 @@ local function showNest(slot)
     end
 end
 
+local function pointerAtOrigin(button)
+    local gx, gy = tonumber(button:GetAttribute("eqdGX")), tonumber(button:GetAttribute("eqdGY"))
+    local scale = tonumber(button:GetAttribute("eqdScale")) or 1
+    local x, y = GetCursorPosition()
+    local uiScale = UIParent:GetEffectiveScale()
+    if not gx or not gy or scale <= 0 or uiScale <= 0
+        or math.abs(x/uiScale - gx) >= scale or math.abs(y/uiScale - gy) >= scale then return false end
+    return true
+end
+
+-- EUI can clear the highlight when switching input devices. Restore only
+-- an empty selection inside the same unmoved gate used by native Select.
+local function retainHighlight()
+    local selected = view:GetSelection()
+    if selected == target then return true end
+    if selected == nil and not active.combat and observedButton
+        and not observedButton:GetAttribute("eqdFixed") and pointerAtOrigin(observedButton) then
+        view:SetSelection(target)
+        return view:GetSelection() == target
+    end
+end
+
 local function aimedSlot(stick)
     local nextSlot
     -- Ignore the return spring and small drift while the thumb moves to A.
     -- Never carry a selection across menus or a changed slot assignment.
     if stick.len < 0.35 then
         if target and view:GetPaletteIndex() == targetPalette and (target <= view:ShownCount() or validChild(target))
-            and view:CellSlot(target) == targetCell and view:GetSelection() == target then
+            and view:CellSlot(target) == targetCell then
             local widget = view:GetSlotWidget(target)
-            if widget and widget:IsVisible() then return target end
+            if widget and widget:IsVisible() and retainHighlight() then return target end
         end
         return nil
     end
@@ -898,12 +920,7 @@ local function dryCheck()
     if not button or button ~= observedButton then return "Route changed" end
     -- Mirror only the unmoved test from the installed EUI release snippet.
     -- Decline any existing default, cursor motion or changed layout.
-    local gx, gy = tonumber(button:GetAttribute("eqdGX")), tonumber(button:GetAttribute("eqdGY"))
-    local scale = tonumber(button:GetAttribute("eqdScale")) or 1
-    local x, y = GetCursorPosition()
-    local uiScale = UIParent:GetEffectiveScale()
-    if not gx or not gy or scale <= 0 or uiScale <= 0
-        or math.abs(x/uiScale - gx) >= scale or math.abs(y/uiScale - gy) >= scale then
+    if not pointerAtOrigin(button) then
         return "Pointer moved or unknown"
     end
     if button:GetAttribute("eqdDefault") ~= nil then return "Existing default preserved" end

@@ -251,6 +251,17 @@ assert(view.selected==3)
 stick.len=0
 probe:OnUpdate(.1)
 assert(view.selected==3)
+view.selected=nil
+probe:OnUpdate(.1)
+assert(view.selected==3)
+assert(tapA(function() view.selected=nil end)==3 and attrs.eqdDefault==nil)
+view.selected=2
+assert(not tapA() and view.selected==2)
+view.selected=nil
+x=120
+assert(not tapA() and view.selected==nil)
+x=100
+view.selected=3
 assert(tapA()==3 and attrs.eqdDefault==nil)
 assert(tapA(nil,2)==3 and attrs.eqdDefault==2)
 assert(not tapA() and attrs.eqdDefault==2)

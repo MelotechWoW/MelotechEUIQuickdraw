@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.3
+
+- Restore a cleared stick highlight out of combat in Cursor mode while the pointer remains at its opening position. Preserve conflicting mouse selections.
+
 ## 0.11.2
 
 - Trace cursor visibility, position mode and A/B routing during out-of-combat diagnosis. No changes to bindings or EUI settings.
