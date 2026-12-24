@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+- Test secure combat A delegation for full-circle ARC menus. Capture stick direction at A press and forward on release. Centered presses are ignored.
+
 ## 0.9.0
 
 - Remove temporary camera settings. Test separate movement and camera event handling during combat preview using fixed propagation flags.

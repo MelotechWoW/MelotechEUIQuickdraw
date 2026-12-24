@@ -57,6 +57,11 @@ $lua = $lua.Replace($dry, '')
 if ($lua -match 'ResolveAction|macrotext|eqd[TKV]"|RunMacro|:Click\(') {
     throw 'Quickdraw alone must resolve and execute actions'
 }
+$secureClick = 'self:SetAttribute("type", "click")'
+if ([regex]::Matches($lua, [regex]::Escape($secureClick)).Count -ne 1 -or
+    !$lua.Contains('menu:SetAttribute("eqdDefault", nil)') -or
+    !$lua.Contains('proxy:SetAttribute("clickbutton", button)')) { throw 'Review secure Quickdraw delegation' }
+$lua = $lua.Replace($secureClick, '')
 if (!$lua.Contains('confirm:SetAttribute("type", "click")') -or
     !$lua.Contains('item.button:SetAttribute("eqdDefault", nil)') -or
     $lua.Replace('confirm:SetAttribute("type", "click")','').Contains('SetAttribute("type", "')) {

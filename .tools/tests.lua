@@ -14,6 +14,7 @@ local function frame()
     function f:IsVisible() return self.visible end
     function f:EnableGamePadStick(on) self.sticks = on end
     function f:SetAttribute(key,value) self[key]=value end
+    function f:GetFrameRef(key) return self[key] end
     function f:GetAttribute(key) return self[key] end
     function f:SetPropagateKeyboardInput(on) assert(not combat); self.pass = on end
     return f
@@ -49,6 +50,7 @@ local function tick()
     pendingTimers={}
     for _,cb in ipairs(queue) do cb() end
 end
+local proxy, before, after, sandbox
 local env = {
     UIParent={GetEffectiveScale=function() return 1 end},
     GetCursorPosition=function() return x,100 end,
@@ -78,8 +80,7 @@ local env = {
     end,
     ClearOverrideBindings=function(owner)
         assert(not combat and owner==driver)
-        if aRoute then bound=nil end -- clearing our owner leaves EUI combat bindings intact
-        aRoute=nil
+        if aRoute and not aRoute:find("CombatA") then bound,aRoute=nil,nil end
     end,
     CreateFrame=function() local f=frame() frames[#frames+1]=f return f end,
     InCombatLockdown=function() return combat end,
@@ -92,7 +93,7 @@ local env = {
     EUIQuickdrawFrame=menu, SlashCmdList={},
     EUIQuickdrawButton1={GetAttribute=function(_,key) return attrs[key] end,
         SetAttribute=function(_,key,val)
-            assert(not combat and key=="eqdDefault")
+            assert((not combat or sandbox.executing) and key=="eqdDefault")
             attrs[key]=val
         end},
     EllesmereUI={_ModuleNS={EllesmereUIQuickdraw={
@@ -105,14 +106,32 @@ local env = {
 local native = env.EUIQuickdrawButton1
 env.EllesmereUI._ModuleNS.EllesmereUIQuickdraw._qdInternals.secureButtons={native}
 local cancel = frame()
+attrs.eqdFull,attrs.eqdStepDeg,attrs.eqdStartDeg=true,120,0
+local ui={GetMousePosition=function() return .5,.5 end,GetWidth=function() return 200 end,GetHeight=function() return 200 end}
+env.SecureHandlerSetFrameRef=function(frame,key,value) frame[key]=value end
 cancel.eqdOwner=1
 function cancel:SetBindingClick(priority,key,target,click)
+    if key=="PAD1" then
+        assert(not priority and target==proxy and click=="RightButton" and combat)
+        aRoute="CLICK MelotechQuickdrawCombatA1:RightButton"
+        return
+    end
     assert(not priority and key=="PAD2" and target==native and combat)
     bound="CLICK EUIQuickdrawButton1:"..click
 end
-function native:GetFrameRef(key) assert(key=="cancel"); return cancel end
+function native:GetFrameRef(key) if key=="ui" then return ui end; assert(key=="cancel"); return cancel end
 local latch
-function env.SecureHandlerWrapScript(button, script, header, body)
+function env.SecureHandlerWrapScript(button, script, header, body, post)
+    if script=="OnClick" then
+        proxy=button
+        sandbox={self=button,control=header,button="RightButton",floor=math.floor,abs=math.abs,
+            atan2=function(x,y) return math.deg(math.atan2(x,y)) end,tonumber=tonumber,
+            GetGamePadState=env.C_GamePad.GetDeviceMappedState,
+            SecureCmdOptionParse=function() return combat and "yes" or nil end}
+        before=setfenv(assert(loadstring(body)),sandbox)
+        after=setfenv(assert(loadstring(post)),sandbox)
+        return
+    end
     assert(not combat and not latch and button==native and script=="PostClick")
     latch=assert(loadstring(body))
     setfenv(latch,{self=native,control=header,down=true,
@@ -283,7 +302,42 @@ attrs.eqdConfirm="F9"
 menu:Show()
 latch()
 menu:OnShow(); tick()
-assert(bound==route and not aRoute and not listener.visible)
+assert(bound==route and aRoute and not listener.visible)
+local function edge(down)
+    sandbox.down=down
+    sandbox.executing=true
+    local allow,slot=before()
+    if allow==false then
+        assert(not proxy.type and not attrs.eqdDefault)
+    else
+        assert(not down and proxy.type=="click" and proxy.clickbutton==native and attrs.eqdDefault==slot)
+        sandbox.message=slot
+        after()
+        assert(not proxy.type and not attrs.eqdDefault)
+    end
+    sandbox.executing=false
+    return slot
+end
+stick.len=0
+assert(not edge(true) and not edge(false))
+stick.x,stick.y,stick.len=1,-.5,1
+assert(not edge(true))
+stick.len=0
+assert(edge(false)==2)
+stick.len=1
+edge(true)
+stick.x=-1
+assert(not edge(false))
+edge(true)
+attrs.eqdGX=10
+assert(not edge(false))
+attrs.eqdGX=100
+edge(true)
+cancel.eqdOwner=2
+assert(not edge(false))
+cancel.eqdOwner=1
+edge(true)
+assert(edge(false)==3)
 assert(observer.visible and observer.pass and not camera.pass and not camera.visible)
 assert(observer.layer=="BACKGROUND" and camera.layer=="TOOLTIP")
 local function input(key)
@@ -310,9 +364,9 @@ probe:OnUpdate(.1)
 assert(view.selected==3)
 stick.len=0
 probe:OnUpdate(.1)
-assert(view.selected==3 and not aRoute and not attrs.eqdDefault)
+assert(view.selected==3 and aRoute and not attrs.eqdDefault)
 assert(getfenv(latch).control.stage=="requested")
-bound=nil -- EUI's cancel owner clears all menu bindings.
+bound,aRoute=nil,nil -- EUI's cancel owner clears all menu bindings.
 attrs.eqdWhy="escaped"
 menu:Hide(); menu:OnHide()
 assert(log[#log]:find("Combat close reason=escaped",1,true))
@@ -322,13 +376,13 @@ menu:Show(); latch(); menu:OnShow(); tick()
 assert(input("Right") and camera.visible)
 timers[20]()
 assert(not observer.visible and not camera.visible and not probe.OnUpdate)
-bound=nil
+bound,aRoute=nil,nil
 menu:Hide(); menu:OnHide(); tick()
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(input("Right") and camera.visible)
 camera:OnGamePadStick("Movement")
 assert(not camera.visible and not observer.visible)
-bound=nil
+bound,aRoute=nil,nil
 menu:Hide(); menu:OnHide(); tick()
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(input("Right") and camera.visible)
@@ -336,7 +390,7 @@ rawset(env,"WorldMapFrame",menu)
 probe:OnUpdate(.1)
 rawset(env,"WorldMapFrame",nil)
 assert(not observer.visible and not camera.visible and not probe.OnUpdate)
-bound=nil
+bound,aRoute=nil,nil
 menu:Hide(); menu:OnHide(); tick()
 menu:Show(); menu:OnShow()
 menu:Hide(); menu:OnHide(); tick()
@@ -346,7 +400,7 @@ assert(observer.visible)
 local originalTimeout=timers[20]
 combat=false
 probe:OnEvent("PLAYER_REGEN_ENABLED")
-assert(not observer.visible and not camera.visible and probe.OnUpdate and listener.visible and not aRoute and bound==route)
+assert(not observer.visible and not camera.visible and probe.OnUpdate and listener.visible and aRoute and bound==route)
 assert(originalTimeout==timers[20] and getfenv(latch).control.ready)
 listener:OnGamePadStick("Right")
 assert(not listener.pass)
@@ -355,7 +409,7 @@ assert(listener.pass)
 stick.x,stick.y,stick.len=0,1,1
 probe:OnUpdate(.1)
 assert(view.selected==1)
-bound=nil
+bound,aRoute=nil,nil
 menu:Hide(); menu:OnHide(); tick()
 idle()
 assert(getfenv(latch).control.ready)

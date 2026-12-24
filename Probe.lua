@@ -381,6 +381,66 @@ end
 -- EUI stamps eqdOwner before eqdLatched and clears the cancel frame's
 -- bindings on teardown. Add only a non-priority alias on that same owner.
 local combatHeader, wrapped = nil, {}
+-- The protected click reads hardware state directly. A visual highlight
+-- from ordinary Lua is never used as authority for a combat action.
+local selectDownUp = [[
+    self:SetAttribute("type", nil)
+    local previous = self:GetAttribute("aim")
+    self:SetAttribute("aim", nil)
+    local menu = self:GetFrameRef("menu")
+    if not menu or not control:GetAttribute("ready") or not control:GetAttribute("allowA")
+        or button ~= "RightButton" or not SecureCmdOptionParse("[combat] yes")
+        or not menu:GetAttribute("eqdLatched") or menu:GetAttribute("eqdMode") ~= "ANGULAR"
+        or not menu:GetAttribute("eqdFull") or menu:GetAttribute("eqdArmed")
+        or menu:GetAttribute("eqdDefault") ~= nil then return false end
+    local cancel = menu:GetFrameRef("cancel")
+    if not cancel or cancel:GetAttribute("eqdOwner") ~= menu:GetAttribute("eqdPalette") then return false end
+    local n = tonumber(menu:GetAttribute("eqdShown"))
+    local step = tonumber(menu:GetAttribute("eqdStepDeg"))
+    local start = tonumber(menu:GetAttribute("eqdStartDeg"))
+    local gamepad = GetGamePadState()
+    local stick = gamepad and gamepad.sticks and gamepad.sticks[2]
+    if not stick or not stick.len or not n or n < 1 or not step or step <= 0 or not start then return false end
+    local slot
+    if stick.len >= 0.35 then
+        slot = 1 + floor((atan2(stick.x, stick.y) - start) / step + 0.5) % n
+    elseif not down then
+        slot = previous
+    end
+    if not slot or slot > n or menu:GetAttribute("eqdPal" .. slot) then return false end
+    local ui = menu:GetFrameRef("ui")
+    local gx, gy = menu:GetAttribute("eqdGX"), menu:GetAttribute("eqdGY")
+    if not ui or not gx or not gy then return false end
+    local x, y = ui:GetMousePosition()
+    local scale = tonumber(menu:GetAttribute("eqdScale")) or 1
+    if not x or not y or abs(x * ui:GetWidth() - gx) >= scale
+        or abs(y * ui:GetHeight() - gy) >= scale then return false end
+    if down then
+        self:SetAttribute("aim", slot)
+        return false
+    end
+    if previous ~= slot then return false end
+    menu:SetAttribute("eqdDefault", slot)
+    self:SetAttribute("type", "click")
+    return nil, slot
+]]
+local selectDone = [[
+    self:SetAttribute("type", nil)
+    local menu = self:GetFrameRef("menu")
+    if menu:GetAttribute("eqdDefault") == message then menu:SetAttribute("eqdDefault", nil) end
+]]
+
+local function prepareCombatA(index, button)
+    local proxy = CreateFrame("Button", "MelotechQuickdrawCombatA" .. index, UIParent, "SecureActionButtonTemplate")
+    proxy:EnableMouse(false)
+    proxy:RegisterForClicks("AnyDown", "AnyUp")
+    proxy:SetAttribute("useOnKeyDown", false)
+    proxy:SetAttribute("clickbutton", button)
+    SecureHandlerSetFrameRef(proxy, "menu", button)
+    SecureHandlerWrapScript(proxy, "OnClick", combatHeader, selectDownUp, selectDone)
+    SecureHandlerSetFrameRef(combatHeader, "select" .. index, proxy)
+end
+
 local combatCancel = [[
     if not down or not control:GetAttribute("ready") then return end
     if not self:GetAttribute("eqdLatched") or self:GetAttribute("eqdMode") ~= "ANGULAR" then return end
@@ -396,6 +456,13 @@ local combatCancel = [[
     control:SetAttribute("stage", "binding")
     cancel:SetBindingClick(false, "PAD2", self, control:GetAttribute("cancelClick"))
     control:SetAttribute("stage", "requested")
+    local proxy = control:GetFrameRef("select" .. index)
+    if not proxy or not control:GetAttribute("allowA") or selectKey == "PAD1"
+        or self:GetAttribute("eqdCancelKey") == "PAD1" or not self:GetAttribute("eqdFull")
+        or self:GetAttribute("eqdDefault") ~= nil then return end
+    proxy:SetAttribute("aim", nil)
+    proxy:SetAttribute("type", nil)
+    cancel:SetBindingClick(false, "PAD1", proxy, "RightButton")
 ]]
 
 local combatOpening
@@ -411,12 +478,14 @@ local function configureCombat()
         or api.CANCEL_BUTTON == api.CONFIRM_BUTTON or GetBindingAction("PAD2", true) ~= "" then return end
     if not combatHeader then combatHeader = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate") end
     combatHeader:SetAttribute("cancelClick", api.CANCEL_BUTTON)
+    combatHeader:SetAttribute("allowA", api.CONFIRM_BUTTON == "RightButton" and GetBindingAction("PAD1", true) == "")
     for index, button in pairs(api.secureButtons) do
         if type(index) == "number" and button == _G["EUIQuickdrawButton" .. index] and not wrapped[button] then
             -- EUI has finished its secure OnClick by PostClick. Leave its handler intact.
             SecureHandlerWrapScript(button, "PostClick", combatHeader, combatCancel)
             wrapped[button] = true
-            report("Combat B prepared for menu " .. index)
+            if not pcall(prepareCombatA, index, button) then report("Combat A setup unavailable.") end
+            report("Combat buttons prepared for menu " .. index)
         end
     end
     combatHeader:SetAttribute("stage", "waiting")
@@ -443,7 +512,13 @@ local function inspectCombat(token)
     beginTrial(arc, token)
     resetSequence()
     observer:Show()
-    report("Combat preview only. B cancels.", true)
+    local a = GetBindingAction("PAD1", true)
+    report("Combat A=" .. a)
+    if a == "CLICK MelotechQuickdrawCombatA" .. arc:GetPaletteIndex() .. ":RightButton" then
+        report("Hold aim while pressing A. B cancels.", true)
+    else
+        report("Combat preview only. B cancels.", true)
+    end
 end
 
 local function closed()
@@ -456,6 +531,7 @@ local function closed()
             .. " slot=" .. read(button.GetAttribute, button, "eqdIdx"))
         C_Timer.After(0, function()
             if not combatOpening and not active then
+                report("Combat default after close=" .. read(button.GetAttribute, button, "eqdDefault"))
                 bindings("After combat close")
                 refreshCombat()
             end
