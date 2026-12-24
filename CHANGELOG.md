@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.4
+
+- Keep stick navigation active outside combat after an idle selection clears. Aim again without reopening the menu. Remove the temporary camera trace and per-opening timer.
+
 ## 0.15.3
 
 - Record temporary startup and menu setup checkpoints so skipped openings can be distinguished from missing input events.

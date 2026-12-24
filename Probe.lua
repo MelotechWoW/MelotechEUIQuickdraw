@@ -348,14 +348,6 @@ end
 
 local observer = stickFrame("BACKGROUND", true)
 local camera = stickFrame("TOOLTIP", false)
--- Temporary beta trace. Keep only the last three openings, no frame history.
-local function traceOpening(session)
-    local db = MelotechEUIQuickdrawDB
-    local trace = {version=version, combat=not not session.combat, started=GetTime()}
-    db.previousCamera, db.lastCamera, db.camera = db.lastCamera, db.camera, trace
-    session.trace = trace
-end
-
 local movementDue, cameraDue
 local function resetSequence()
     movementDue, cameraDue = false, false
@@ -369,7 +361,6 @@ end
 
 observer:SetScript("OnGamePadStick", function(_, stick, _, _, length)
     if not active or not active.combat then return end
-    if active.expired and stick == "Right" and length and length > 0 then active.trace.right = true end
     if stick == "Left" then
         movementDue = true
     elseif stick == "Movement" then
@@ -386,10 +377,8 @@ end)
 camera:SetScript("OnGamePadStick", function(_, stick)
     if not active or not active.combat then return resetSequence() end
     if stick == "Camera" then
-        if active.expired then active.trace.caught = true end
         resetSequence()
     elseif stick == "Movement" or stick == "Left" then
-        active.trace.orderMismatch = GetTime() - active.trace.started
         -- Unexpected ordering. Give movement priority for this opening.
         releaseSticks()
         report("Combat stick order mismatch.")
@@ -421,9 +410,6 @@ end
 stop = function(reason)
     if not active then return end
     local token = active
-    token.trace.stop = reason
-    token.trace.duration = GetTime() - token.trace.started
-    token.trace.visibleAtStop = menu:IsVisible()
     local warn = active.combat and active.secureAim and (reason == "other window" or reason == "typing")
     active = false
     releaseSticks()
@@ -469,6 +455,16 @@ local function sample()
     if not state or not state.sticks then return false end
     local right = state.sticks[2]
     if not right then return false end
+    -- Expire stale choices, not the menu. A fresh tilt must paint a new
+    -- highlight before confirmation can resume.
+    if not active.combat then
+        if right.len >= deadZone then
+            deadline = GetTime() + menuSeconds
+            active.expired = nil
+        elseif active.expired then
+            return true
+        end
+    end
     preview(right)
     return true
 end
@@ -478,13 +474,10 @@ end
 local function expireSelection()
     if active.expired then return end
     active.expired = true
-    active.trace.expired = GetTime() - active.trace.started
-    active.trace.listener = listener:IsVisible()
-    active.trace.observer = observer:IsVisible()
     pressedCell, pressedSlot = nil, nil
     if nest then pcall(leaveNest) end
     pcall(restorePointer)
-    report("Selection expired. Press B and reopen Quickdraw.")
+    report(active.combat and "Selection expired. Press B and reopen Quickdraw." or "Aim again to select an action.")
 end
 
 local function update(_, dt)
@@ -493,11 +486,12 @@ local function update(_, dt)
     if not okFocus then return stop("focus check failed") end
     if reason then return stop(reason) end
 
-    if active.expired then return end
+    if active.expired and active.combat then return end
     -- In combat the protected handler owns confirmation and its sample
     -- budget. Never hide the preview while it can still confirm.
-    if not (active.combat and active.secureAim) and GetTime() >= deadline then
-        return expireSelection()
+    if not active.expired and not (active.combat and active.secureAim) and GetTime() >= deadline then
+        expireSelection()
+        if active.combat then return end
     end
 
     -- The secure sample is authoritative. Paint a change on the first
@@ -523,16 +517,12 @@ local function update(_, dt)
     if not result then stop("no mapped state") end
 end
 
-local function onStick(self, stick, _, _, length)
+local function onStick(self, stick)
     if not active then return end
     if InCombatLockdown() then return stop("combat") end
     local pass = stick ~= "Right" and stick ~= "Camera" and stick ~= "Look"
     if not pcall(self.SetPropagateKeyboardInput, self, pass) then
         return stop("propagation unavailable")
-    end
-    if active.expired and length and length > 0 then
-        if stick == "Right" then active.trace.right = true end
-        if stick == "Camera" then active.trace.caught = true end
     end
 end
 
@@ -547,13 +537,8 @@ local function beginMenu(arc, session)
     view = arc
     elapsed = 0
     deadline = GetTime() + menuSeconds
-    session.trace.stage = "active"
     active = session
     events:SetScript("OnUpdate", update)
-    C_Timer.After(menuSeconds, function()
-        if active == session and not (session.combat and session.secureAim) then expireSelection() end
-    end)
-
     return session
 end
 
@@ -869,7 +854,7 @@ end
 
 -- Observe EUI's actual routes after the secure click.
 -- Native bindings may return when the map closes. Resume the original
--- opening only, using the same deadline, timer and secure selection.
+-- opening only, using the same deadline and secure selection.
 resumeAfterMap = function(token)
     if not enabled or not InCombatLockdown() or blocked(true) or GetTime() >= deadline then return end
     local arc = findArc()
@@ -891,7 +876,6 @@ local function inspectCombat(token)
     if token ~= combatOpening or not enabled or not InCombatLockdown() or not visible(menu) then return end
     local arc = findArc()
     if not arc then return report("Combat: no supported arc.") end
-    token.trace.stage = "combat routes"
     local button, cancelRoute = resolveRoutes(arc)
     if not button then return report("Combat: native routes unverified.") end
     token.button = button
@@ -928,8 +912,6 @@ end
 local function start()
     if not enabled or active then return end
     local token = {combat=InCombatLockdown()}
-    traceOpening(token)
-    token.trace.stage = "focus"
     if token.combat then
         combatOpening = token
         C_Timer.After(0, function()
@@ -944,7 +926,6 @@ local function start()
     if not ok then return report("Skipped (focus check failed).") end
     if reason then return report("Skipped (" .. reason .. ").") end
 
-    token.trace.stage = "layout"
     local found, arc = pcall(findArc)
     if not found or not arc then
         return report("No supported Quickdraw arc found.")
@@ -1065,7 +1046,6 @@ local function attach()
     if not menu then return false end
     menu:HookScript("OnShow", start)
     menu:HookScript("OnHide", closed)
-    MelotechEUIQuickdrawDB.cameraBuild.attached = true
     return true
 end
 
@@ -1083,7 +1063,6 @@ events:SetScript("OnEvent", function(_, event)
                 stop("combat ended without focus")
             else
                 -- Keep this preview and its original deadline. No mid-menu A binding.
-                active.trace.combatEnded = GetTime() - active.trace.started
                 active.combat = false
                 if pcall(acquire) then
                     report("Combat ended. Stick listener resumed.")
@@ -1181,7 +1160,7 @@ panel:SetScript("OnEvent", function(self)
     self:UnregisterAllEvents()
     if type(MelotechEUIQuickdrawDB) ~= "table" then MelotechEUIQuickdrawDB = {} end
     db = MelotechEUIQuickdrawDB
-    db.cameraBuild = {version=version, started=GetTime()}
+    db.cameraBuild, db.camera, db.lastCamera, db.previousCamera = nil, nil, nil, nil
     db.enabled = db.enabled == true
     db.chat = db.chat == true
     registerOptions()

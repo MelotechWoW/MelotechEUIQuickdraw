@@ -183,7 +183,6 @@ assert(enable.key==addon.."_Enabled" and chat.key==addon.."_Chat" and not enable
 assert(#frames==1 and not menu.OnShow and not sampler and not next(panel.events))
 enable.set(true)
 assert(enable.get() and sampler and chatCount==0)
-assert(env.MelotechEUIQuickdrawDB.cameraBuild.version==version and env.MelotechEUIQuickdrawDB.cameraBuild.attached)
 local listener, probe, confirm, observer, camera = unpack(frames,2)
 chat.set(true)
 assert(env.MelotechEUIQuickdrawDB.chat)
@@ -346,12 +345,19 @@ assert(not tapA(function() bound="OTHER" end))
 bound=route
 assert(not tapA(function() view.palette=2 end))
 view.palette=1
+stick.len=0
 assert(not tapA(function() now=now+21 end))
 assert(listener.visible and bound==route and not tapA())
+probe:OnUpdate(.1)
+assert(not tapA() and not view.selected)
+stick.x,stick.y,stick.len=1,-.5,1
+probe:OnUpdate(.1)
+stick.len=0
+probe:OnUpdate(.1)
+assert(view.selected==2 and tapA()==2)
+stick.x,stick.y,stick.len=0,1,1
 listener:OnGamePadStick("Right",1,0,1)
 listener:OnGamePadStick("Camera",1,0,1)
-local trace=env.MelotechEUIQuickdrawDB.camera
-assert(trace.stage=="active" and trace.right and trace.caught and trace.listener and trace.expired==21)
 assert(not listener.pass)
 listener:OnGamePadStick("Movement")
 assert(listener.pass)
@@ -388,7 +394,6 @@ probe:OnUpdate(.1)
 idle()
 rawset(env,"WorldMapFrame",nil)
 open()
-local stale = timers[20]
 press("")
 idle()
 assert(env.MelotechEUIQuickdrawDB.enabled == false)
@@ -398,15 +403,23 @@ idle()
 enable.set(true)
 assert(sampler and probe.events.UPDATE_BINDINGS)
 open()
-stale()
 assert(probe.OnUpdate and listener.visible)
 probe:OnEvent("PLAYER_LEAVING_WORLD")
 idle()
 probe:OnEvent("PLAYER_ENTERING_WORLD")
 open()
 probe:OnUpdate(.1)
-timers[20]()
+for i=1,5 do
+    now=now+10
+    probe:OnUpdate(.1)
+    assert(view.selected==1 and listener.visible and bound==route)
+end
+assert(tapA()==1)
+stick.len=0
+now=now+25
+probe:OnUpdate(.1)
 assert(listener.visible and bound==route and not tapA())
+stick.len=1
 rawset(env,"WorldMapFrame",menu)
 probe:OnUpdate(.1)
 rawset(env,"WorldMapFrame",nil)
@@ -593,9 +606,8 @@ driverTick()
 assert(not header.palette and not header.retained)
 probe:OnUpdate(.008)
 assert(observer.visible and probe.OnUpdate and not edge(true) and not edge(false))
-timers[20]()
+probe:OnUpdate(.1)
 assert(input("Right") and not input("Camera") and bound==route)
-assert(env.MelotechEUIQuickdrawDB.camera.caught)
 assert(input("Left") and input("Movement"))
 bound,aRoute=nil,nil
 menu:Hide(); menu:OnHide(); tick()
@@ -627,9 +639,8 @@ aRoute="MAP"
 probe:OnUpdate(.1)
 assert(not timers[.35] and header.retained==1)
 assert(not observer.visible and not camera.visible and not probe.OnUpdate)
-local mapTimeout=timers[20]
 map:Hide(); map:OnHide(); aRoute=savedRoute; tick()
-assert(observer.visible and probe.OnUpdate and view.selected==1 and timers[20]==mapTimeout)
+assert(observer.visible and probe.OnUpdate and view.selected==1)
 stick.x,stick.y=1,-.5
 driverTick(); probe:OnUpdate(.008)
 assert(view.selected==2)
@@ -647,11 +658,10 @@ menu:Hide(); menu:OnHide(); tick()
 idle()
 menu:Show(); latch(); menu:OnShow(); tick()
 assert(observer.visible)
-local originalTimeout=timers[20]
 combat=false
 probe:OnEvent("PLAYER_REGEN_ENABLED")
 assert(not observer.visible and not camera.visible and probe.OnUpdate and listener.visible and aRoute and bound==route)
-assert(originalTimeout==timers[20] and getfenv(latch).control.ready)
+assert(getfenv(latch).control.ready)
 listener:OnGamePadStick("Right")
 assert(not listener.pass)
 listener:OnGamePadStick("Movement")
