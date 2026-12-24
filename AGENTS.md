@@ -10,6 +10,15 @@ The checks below are project requirements, not an official EUI certification.
 - Keep experimental builds opt-in. Preserve the user's /meqd macro. Use bounded local logs and concise in-game tests. Distinguish simulated results from observed client behavior. Validate each milestone before advancing.
 - Keep the addon independently removable. Exclude development instructions and test-only diagnostics from release packages.
 
+## Performance
+
+Hyper performance is a core requirement. Treat responsiveness and resource use as release criteria. Preserve secure action correctness and native movement while optimizing.
+
+- Keep addon polling and stick handling off when idle. Scope active work to visible, focused menus.
+- Keep frequent input handlers small. Avoid per-event allocations, repeated lookups, redundant repaints and production logging in hot paths.
+- Measure stick-to-highlight latency separately from confirmation and cleanup. Distinguish secure sampling time from addon processing and rendering time.
+- Compare CPU time, frame time and allocation rates against native Quickdraw under equivalent conditions. Record evidence in TESTING.md. Flag unmeasured costs and regressions explicitly. Simulated timing alone cannot establish live performance.
+
 ## Development loop
 
 Use this repository as source. The AddOns folder is a runtime deployment target only. Read [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md). Keep the TOC version authoritative and update CHANGELOG.md for each version. Use 0.x.y during development.
