@@ -1,7 +1,7 @@
 local addonName = ...
 local version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "unknown"
 
--- Out-of-combat route test. EUI owns the action data and execution.
+-- Controller route test. EUI owns the action data and execution.
 local listener = CreateFrame("Frame", nil, UIParent)
 listener:Hide()
 listener:SetSize(1, 1)
@@ -304,7 +304,45 @@ local function acquire()
     listener:Show()
 end
 
--- Observe only. EUI installs latched routes after OnShow in its secure click.
+-- EUI stamps eqdOwner before eqdLatched and clears the cancel frame's
+-- bindings on teardown. Add only a non-priority alias on that same owner.
+local combatHeader, wrapped = nil, {}
+local combatCancel = [[
+    if name ~= "eqdLatched" or not value or not control:GetAttribute("ready") then return end
+    if not SecureCmdOptionParse("[combat] yes") or self:GetAttribute("eqdMode") ~= "ANGULAR" then return end
+    local selectKey = self:GetAttribute("eqdConfirm")
+    if not selectKey or selectKey == "PAD2" or self:GetAttribute("eqdCancelKey") == "PAD2" then return end
+    local cancel = self:GetFrameRef("cancel")
+    local index = self:GetAttribute("eqdPalette")
+    if not cancel or not index or cancel:GetAttribute("eqdOwner") ~= index then return end
+    cancel:SetBindingClick(false, "PAD2", self, control:GetAttribute("cancelClick"))
+]]
+
+local function configureCombat()
+    if InCombatLockdown() then return end
+    if combatHeader then combatHeader:SetAttribute("ready", nil) end
+    if not enabled or not menu or not SecureHandlerWrapScript then return end
+    local ns = EllesmereUI and EllesmereUI._ModuleNS and EllesmereUI._ModuleNS.EllesmereUIQuickdraw
+    local api = ns and ns._qdInternals
+    if not api or type(api.secureButtons) ~= "table" or not api.CANCEL_BUTTON
+        or api.CANCEL_BUTTON == api.CONFIRM_BUTTON or GetBindingAction("PAD2", true) ~= "" then return end
+    if not combatHeader then combatHeader = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate") end
+    combatHeader:SetAttribute("cancelClick", api.CANCEL_BUTTON)
+    for index, button in pairs(api.secureButtons) do
+        if type(index) == "number" and button == _G["EUIQuickdrawButton" .. index] and not wrapped[button] then
+            SecureHandlerWrapScript(button, "OnAttributeChanged", combatHeader, combatCancel)
+            wrapped[button] = true
+            report("Combat B prepared for menu " .. index)
+        end
+    end
+    combatHeader:SetAttribute("ready", true)
+end
+
+local function refreshCombat()
+    if not pcall(configureCombat) then report("Combat B setup unavailable.") end
+end
+
+-- Observe EUI's actual routes after the secure click.
 local combatOpening
 local function inspectCombat(token)
     if token ~= combatOpening or not enabled or not InCombatLockdown() or not visible(menu) then return end
@@ -313,7 +351,7 @@ local function inspectCombat(token)
     local button, _, _, selectRoute, cancelRoute = resolveRoutes(arc)
     if not button then return report("Combat: native routes unverified.") end
     token.button = button
-    report("Combat Select=" .. selectRoute .. " Cancel=" .. cancelRoute)
+    report("Combat Select=" .. selectRoute .. " Cancel=" .. cancelRoute .. " B=" .. GetBindingAction("PAD2", true))
 end
 
 local function closed()
@@ -324,6 +362,7 @@ local function closed()
         local button = token.button
         report("Combat close reason=" .. read(button.GetAttribute, button, "eqdWhy")
             .. " slot=" .. read(button.GetAttribute, button, "eqdIdx"))
+        C_Timer.After(0, function() if not combatOpening and not active then bindings("After combat close") end end)
     end
 end
 
@@ -476,16 +515,22 @@ local function attach()
 end
 
 probe:RegisterEvent("PLAYER_ENTERING_WORLD")
+probe:RegisterEvent("UPDATE_BINDINGS")
 probe:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_ENABLED" then disarm(); return releaseBindings() end
+    if event == "UPDATE_BINDINGS" then
+        if not pending then refreshCombat() end
+        return
+    end
+    if event == "PLAYER_REGEN_ENABLED" then disarm(); releaseBindings(); return refreshCombat() end
     if event == "PLAYER_LOGIN" then
         report(version .. " loaded.")
         enabled = MelotechEUIQuickdrawDB.enabled == true
-        if enabled then attach() end
+        if enabled then attach(); refreshCombat() end
         return
     end
     if event == "PLAYER_ENTERING_WORLD" then
         if enabled and not attach() then report("Quickdraw controller support unavailable.") end
+        refreshCombat()
         return
     end
     stop(event)
@@ -493,17 +538,20 @@ end)
 
 SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"
 SlashCmdList.MELOTECHEUIQUICKDRAW = function()
+    if InCombatLockdown() then return report("Toggle controller support after combat.", true) end
     report(version .. " /meqd received.")
     if enabled then
         combatOpening = nil
         enabled = false
         MelotechEUIQuickdrawDB.enabled = false
         stop("disabled")
+        refreshCombat()
         return report("Controller support off.", true)
     end
     if not attach() then return report("Quickdraw or gamepad API unavailable.", true) end
     enabled = true
     MelotechEUIQuickdrawDB.enabled = true
+    refreshCombat()
     bindings("Before")
     report("Controller support on. Open Quickdraw normally. /meqd turns it off.", true)
 end

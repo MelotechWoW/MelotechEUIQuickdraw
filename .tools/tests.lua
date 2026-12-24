@@ -100,6 +100,22 @@ local env = {
         return {buttons={false,true},sticks={{len=0},stick}}
     end}
 }
+local native = env.EUIQuickdrawButton1
+env.EllesmereUI._ModuleNS.EllesmereUIQuickdraw._qdInternals.secureButtons={native}
+local cancel = frame()
+cancel.eqdOwner=1
+function cancel:SetBindingClick(priority,key,target,click)
+    assert(not priority and key=="PAD2" and target==native and combat)
+    bound="CLICK EUIQuickdrawButton1:"..click
+end
+function native:GetFrameRef(key) assert(key=="cancel"); return cancel end
+local latch
+function env.SecureHandlerWrapScript(button, script, header, body)
+    assert(not combat and not latch and button==native and script=="OnAttributeChanged")
+    latch=assert(loadstring(body))
+    setfenv(latch,{self=native,control=header,name="eqdLatched",value=1,
+        SecureCmdOptionParse=function() return combat and "yes" or nil end})
+end
 env._G = env
 setmetatable(env, {__index=_G, __newindex=function(t,k,v)
     assert(k=="SLASH_MELOTECHEUIQUICKDRAW1" or k==addon.."DB", "Unexpected global "..k)
@@ -142,6 +158,7 @@ idle()
 assert(not menu.OnShow)
 press("")
 assert(env.MelotechEUIQuickdrawDB.enabled)
+latch()
 idle()
 open()
 listener:OnGamePadStick("Movement")
@@ -231,6 +248,7 @@ local stale = timers[20]
 press("")
 idle()
 assert(env.MelotechEUIQuickdrawDB.enabled == false)
+combat=true; latch(); idle(); combat=false
 menu:OnShow(); tick()
 idle()
 env.MelotechEUIQuickdrawDB.enabled = true
@@ -251,10 +269,16 @@ setfenv(secure, {newstate="yes",self={ClearBindings=function() bound,aRoute=nil,
 secure()
 probe:OnEvent("PLAYER_REGEN_DISABLED")
 idle()
+cancel.eqdOwner=2; latch(); idle()
+cancel.eqdOwner=1
+attrs.eqdConfirm="PAD2"; latch(); idle()
+attrs.eqdConfirm="F9"
 menu:Show()
+latch()
 menu:OnShow(); tick()
-idle()
-assert(log[#log]:find("Combat Select=",1,true))
+assert(bound==route and not aRoute and not listener.visible)
+assert(log[#log]:find(" B="..route,1,true))
+bound=nil -- EUI's cancel owner clears all menu bindings.
 attrs.eqdWhy="escaped"
 menu:Hide(); menu:OnHide()
 assert(log[#log]:find("Combat close reason=escaped",1,true))
@@ -264,6 +288,11 @@ idle()
 combat=false
 probe:OnEvent("PLAYER_REGEN_ENABLED")
 assert(not driver)
+prior="JUMP"
+probe:OnEvent("UPDATE_BINDINGS")
+combat=true; latch(); idle(); combat=false
+prior=""
+probe:OnEvent("UPDATE_BINDINGS")
 open()
 env.C_GamePad.GetDeviceMappedState=function() error("device gone") end
 probe:OnUpdate(.1)

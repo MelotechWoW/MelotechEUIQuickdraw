@@ -4,11 +4,11 @@ An experimental controller extension for EllesmereUI Quickdraw on WoW Forever (i
 
 **Experimental live confirmation.** A delegates the selected slot to Quickdraw's secure Select button. Any configured action in that slot can execute. B follows Quickdraw's Cancel route. For a stationary pointer and a menu without a configured default, the addon temporarily supplies the slot via EUI's internal eqdDefault attribute during the click. It does not edit profiles. This private interface can change on EUI updates.
 
-In combat, the addon only logs whether Quickdraw exposes its native Select and Cancel routes for a toggled ARC menu and how it closes. Use Quickdraw’s normal controls.
+For toggled ARC menus opened in combat, B uses Quickdraw’s native Cancel button when PAD2 was free at setup. Quickdraw owns cleanup on close. This requires its internal secureButtons table, eqdLatched, eqdOwner and cancel frame reference. A and stick steering remain out of combat only. Toggle support outside combat.
 
 ## Try the current diagnostic
 
-Run `/meqd` once to enable controller support for this account. It stays enabled across reloads and logins. Run `/meqd` again to disable it immediately. Each eligible opening starts a fresh 20-second trial. Outside combat, open Quickdraw normally, aim and release the stick. Keeping the mouse still, tap A on a harmless action within 20 seconds. If the menu stays open, cancel with B. Use `/reload` to flush the bounded log. No profile edits are required. Unsupported or conflicting bindings skip the trial.
+Run `/meqd` once to enable controller support for this account. It stays enabled across reloads and logins. Run `/meqd` again to disable it immediately. Each eligible out-of-combat opening starts a fresh 20-second trial. Outside combat, open Quickdraw normally, aim and release the stick. Keeping the mouse still, tap A on a harmless action within 20 seconds. If the menu stays open, cancel with B. Use `/reload` to flush the bounded log. No profile edits are required. Unsupported or conflicting bindings skip the trial.
 
 Only the installed EUI suite has been exercised. Standalone compatibility and other layouts remain unverified. Disabling this addon leaves Quickdraw's settings in place.
 

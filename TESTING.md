@@ -2,7 +2,8 @@
 
 ## Baseline and evidence
 
-- Pending 0.6.2 — open a toggled ARC menu in combat, cancel with Escape and verify native routes and close result.
+- Pending 0.7.0 — verify B cancels a toggled ARC menu opened in combat, empty slot result, binding restoration and absence of blocked actions. Check Escape and toggle close too.
+- 0.6.2, 7eefc83 — live menu 1 exposed native Select and Cancel during combat. Escape closed without a slot or visible error.
 - 23 Dec 2026, 89ac679, 0.6.1 — the secure combat state driver saw numeric right-stick coordinates. Stick motion, retention and execution remain unverified.
 
 - Git baseline `df95e01`, version 0.2.6. WoW Forever interface 16001. Exact client build was not captured.

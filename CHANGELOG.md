@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- Add experimental B cancellation through Quickdraw’s secure cancel owner for toggled ARC menus opened in combat. Toggle support outside combat.
+
 ## 0.6.2
 
 - Replace the secure stick diagnostic with read-only verification of native ARC bindings and close results in combat.
