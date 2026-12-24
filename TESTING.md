@@ -8,6 +8,8 @@ Outside combat, open at Cursor with the mouse visible and stationary. Hold B bri
 
 ## Baseline and evidence
 
+- 0.12.0 (0cd6c92). User reported normal operation in and out of combat except combat submenu navigation. This limitation was documented in 0.11.5. No timing measurements were taken.
+
 - 23 Dec 2026, 0.9.2 (6b53dea). The user reported apparent success testing release before A. Three combat openings highlighted and fired slot 1 with 24, 9 and 8 secure samples. Each cleared the default and restored bindings. Stick position at button-down was not logged. The user confirmed A did nothing before aiming. Subsequent changes from slot 3 to 1 fired slot 1. Two cancellations fired no slot.
 - 0.9.3, 7ca8c6e — user reported faster response. Ten combat highlights spanned all three slots and ended on slot 1, which fired. Default cleared and bindings restored. No measured latency claim.
 - 0.9.4, 84c4d34 — two map interruptions released stick handling. The map was unprotected. A no longer routed to Quickdraw while the map was visible. Slot 2 remained retained in the first run. Both canceled with no slot and restored bindings.
