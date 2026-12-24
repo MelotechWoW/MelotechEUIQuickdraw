@@ -60,11 +60,21 @@ local proxy, before, after, sandbox
 local chatCount, sampler, category = 0
 local env = {
     Settings={
-        RegisterCanvasLayoutCategory=function(panel,name)
+        VarType={Boolean="boolean"},
+        RegisterVerticalLayoutCategory=function(name)
             assert(name=="Melotech EUI Quickdraw")
-            return panel
+            return {}
         end,
-        RegisterAddOnCategory=function(panel) category=panel end,
+        RegisterProxySetting=function(_,key,kind,title,default,get,set)
+            assert(kind=="boolean" and default==false)
+            return {key=key,title=title,get=get,set=set}
+        end,
+        CreateCheckbox=function(rows,setting,tooltip)
+            assert(tooltip and setting.title)
+            table.insert(rows,setting)
+        end,
+        RegisterAddOnCategory=function(rows) category=rows end,
+        NotifyUpdate=function(key) assert(key==category[1].key) end,
     },
     UIParent={GetEffectiveScale=function() return 1 end},
     GetCursorPosition=function() return x,100 end,
@@ -165,20 +175,20 @@ setfenv(chunk, env)(addon, {})
 assert(#frames==1)
 local panel=frames[1]
 panel:OnEvent("PLAYER_LOGIN")
-local enable,chat=frames[2],frames[3]
+local enable,chat=unpack(category)
 local press=env.SlashCmdList.MELOTECHEUIQUICKDRAW
-assert(category==panel and not enable.checked and not chat.checked)
-assert(#frames==3 and not menu.OnShow and not sampler and not next(panel.events))
-enable:SetChecked(true); enable:OnClick()
-assert(enable.checked and sampler and chatCount==0)
-local listener, probe, confirm, observer, camera = unpack(frames,4)
-chat:SetChecked(true); chat:OnClick()
+assert(enable.key==addon.."_Enabled" and chat.key==addon.."_Chat" and not enable.get() and not chat.get())
+assert(#frames==1 and not menu.OnShow and not sampler and not next(panel.events))
+enable.set(true)
+assert(enable.get() and sampler and chatCount==0)
+local listener, probe, confirm, observer, camera = unpack(frames,2)
+chat.set(true)
 assert(env.MelotechEUIQuickdrawDB.chat)
-combat=true; press(); combat=false
-assert(enable.checked and sampler)
+combat=true; press(); enable.set(false); combat=false
+assert(enable.get() and sampler)
 press()
-assert(not enable.checked and not sampler and not next(probe.events) and chatCount==1)
-chat:SetChecked(false); chat:OnClick()
+assert(not enable.get() and not sampler and not next(probe.events) and chatCount==1)
+chat.set(false)
 assert(not env.MelotechEUIQuickdrawDB.chat)
 local function tapA(beforeRelease, replacement)
     confirm:PreClick("RightButton",true)
@@ -211,7 +221,7 @@ local function open()
 end
 idle()
 press("")
-assert(enable.checked and sampler and chatCount==1)
+assert(enable.get() and sampler and chatCount==1)
 assert(env.MelotechEUIQuickdrawDB.enabled)
 latch()
 idle()
@@ -306,7 +316,7 @@ assert(env.MelotechEUIQuickdrawDB.enabled == false)
 combat=true; latch(); idle(); combat=false
 menu:OnShow(); tick()
 idle()
-enable:SetChecked(true); enable:OnClick()
+enable.set(true)
 assert(sampler and probe.events.UPDATE_BINDINGS)
 open()
 stale()
@@ -647,7 +657,7 @@ env.C_GamePad.GetDeviceMappedState=function() error("device gone") end
 probe:OnUpdate(.1)
 idle()
 assert(chatCount==1)
-enable:SetChecked(false); enable:OnClick()
-assert(not sampler and not next(probe.events) and not enable.checked)
+enable.set(false)
+assert(not sampler and not next(probe.events) and not enable.get())
 idle()
 print("Lua smoke tests passed")

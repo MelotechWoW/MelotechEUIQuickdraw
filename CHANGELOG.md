@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- Use native settings-list checkboxes so Forever can focus both options from the AddOns sidebar with a gamepad.
+
 ## 0.11.0
 
 - Add a native AddOns options panel with saved gamepad and chat toggles. Chat defaults off. Keep /meqd synchronized with the panel.

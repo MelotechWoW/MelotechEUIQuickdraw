@@ -997,43 +997,40 @@ end
 
 local panel = CreateFrame("Frame")
 panel:Hide()
-local db, controller, enableBox, chatBox, status
-local function sync(message)
-    enableBox:SetChecked(db.enabled == true)
-    chatBox:SetChecked(db.chat == true)
-    status:SetText(message or (db.enabled and "Gamepad support is on." or "Gamepad support is off."))
-end
+local db, controller
+local enabledVariable = addonName .. "_Enabled"
 
 local function setEnabled(on)
     if InCombatLockdown() then
-        sync("Change gamepad support after combat.")
+        Settings.NotifyUpdate(enabledVariable)
         return
     end
     if on and not controller then controller = createController() end
     db.enabled = on
     if controller then controller(on) end
-    sync()
 end
 
-local function label(parent, font, text, x, y)
-    local line = parent:CreateFontString(nil, "ARTWORK", font)
-    line:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-    line:SetText(text)
-    return line
-end
-
-local function checkbox(y, title, action)
-    local box = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    box:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, y)
-    box:SetHitRectInsets(0, -240, 0, 0)
-    label(box, "GameFontHighlight", title, 37, -8)
-    box:SetScript("OnClick", function(self) action(not not self:GetChecked()) end)
-    return box
+-- Forever's FocusContainer looks for focusable rows in the settings list.
+-- Native rows also provide gamepad navigation when the controller is off.
+local function registerOptions()
+    local category = Settings.RegisterVerticalLayoutCategory("Melotech EUI Quickdraw")
+    local enabled = Settings.RegisterProxySetting(category, enabledVariable, Settings.VarType.Boolean,
+        "Enable gamepad support", false, function() return db.enabled end, setEnabled)
+    Settings.CreateCheckbox(category, enabled,
+        "Use the right stick to aim, A to select and B to cancel. Change outside combat. Beta " .. version)
+    local chat = Settings.RegisterProxySetting(category, addonName .. "_Chat", Settings.VarType.Boolean,
+        "Show diagnostic messages in chat", false, function() return db.chat end,
+        function(on) db.chat = on end)
+    Settings.CreateCheckbox(category, chat, "Only affects Melotech Quickdraw messages.")
+    Settings.RegisterAddOnCategory(category)
 end
 
 SLASH_MELOTECHEUIQUICKDRAW1 = "/meqd"
 SlashCmdList.MELOTECHEUIQUICKDRAW = function()
-    if db then setEnabled(not db.enabled) end
+    if db and not InCombatLockdown() then
+        setEnabled(not db.enabled)
+        Settings.NotifyUpdate(enabledVariable)
+    end
 end
 
 panel:RegisterEvent("PLAYER_LOGIN")
@@ -1043,20 +1040,7 @@ panel:SetScript("OnEvent", function(self)
     db = MelotechEUIQuickdrawDB
     db.enabled = db.enabled == true
     db.chat = db.chat == true
-    label(panel, "GameFontNormalLarge", "Melotech EUI Quickdraw", 16, -16)
-    label(panel, "GameFontHighlightSmall", "Gamepad support  |  Beta " .. version, 17, -44)
-    enableBox = checkbox(-82, "Enable gamepad support", setEnabled)
-    label(panel, "GameFontHighlightSmall", "Use the right stick to aim, A to select and B to cancel.", 53, -115)
-    chatBox = checkbox(-149, "Show diagnostic messages in chat", function(on)
-        db.chat = on
-        sync()
-    end)
-    label(panel, "GameFontHighlightSmall", "Only affects Melotech Quickdraw messages.", 53, -182)
-    status = label(panel, "GameFontNormal", "", 17, -226)
-    panel:SetScript("OnShow", function() sync() end)
-    local category = Settings.RegisterCanvasLayoutCategory(panel, "Melotech EUI Quickdraw")
-    Settings.RegisterAddOnCategory(category)
-    sync()
+    registerOptions()
     if db.enabled then
         if InCombatLockdown() then
             self:RegisterEvent("PLAYER_REGEN_ENABLED")
