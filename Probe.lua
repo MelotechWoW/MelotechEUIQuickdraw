@@ -269,8 +269,10 @@ end)
 
 local function stop(reason)
     if not active then return end
+    local warn = active.combat and active.secureAim and (reason == "other window" or reason == "typing")
     active = false
     releaseSticks()
+    if warn then report("Quickdraw still owns A. Cancel with B before continuing.", true) end
     pressedCell, pressedSlot = nil, nil
     local cleared = pcall(releaseBindings)
     listener:Hide()
@@ -351,6 +353,15 @@ local function update(_, dt)
     if not okFocus then return stop("focus check failed") end
     if reason then return stop(reason) end
 
+    -- The secure sample is authoritative. Paint a change on the first
+    -- focused frame, independently of the slower diagnostic sampling.
+    if active.combat and active.secureAim then
+        local header = active.secureAim
+        if header:GetAttribute("palette") == nil then return stop("secure aim ended") end
+        if header:GetAttribute("retained") ~= target and not pcall(preview) then
+            return stop("preview failed")
+        end
+    end
     elapsed = elapsed + dt
     if elapsed < 0.05 then return end
     elapsed = 0

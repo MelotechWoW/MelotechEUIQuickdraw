@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.3
+
+- Display changed combat selections on the first focused frame after secure sampling. Release the stick listener when secure sampling ends. Warn if another window interrupts combat preview.
+
 ## 0.9.2
 
 - Test secure stick retention for combat A on full-circle menus. Paint the retained slot through Quickdraw and reject a conflicting live direction.

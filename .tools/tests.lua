@@ -378,10 +378,13 @@ driverTick()
 assert(not edge(true) and not edge(false))
 -- Switch from one confirmed highlight to another, then center before A.
 stick.x,stick.y,stick.len=0,1,1
-driverTick(); probe:OnUpdate(.1)
+driverTick(); probe:OnUpdate(.008)
 assert(view.selected==1)
 stick.x,stick.y=-1,-.5
-driverTick(); probe:OnUpdate(.1)
+probe:OnUpdate(.008)
+assert(view.selected==1 and not edge(true) and not edge(false))
+driverTick(); probe:OnUpdate(.008)
+assert(view.selected==3)
 stick.len=0
 driverTick(); probe:OnUpdate(.1)
 assert(view.selected==3 and not edge(true) and edge(false)==3)
@@ -434,6 +437,8 @@ header.remaining=1
 driverTick()
 driverTick()
 assert(not header.palette and not header.retained)
+probe:OnUpdate(.008)
+assert(not observer.visible and not camera.visible and not probe.OnUpdate)
 timers[20]()
 assert(not observer.visible and not camera.visible and not probe.OnUpdate)
 bound,aRoute=nil,nil
