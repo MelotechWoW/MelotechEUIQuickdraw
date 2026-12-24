@@ -2,7 +2,7 @@
 
 ## Baseline and evidence
 
-- Pending 0.7.1 — check secure PostClick stage, B route, escaped result and binding restoration in combat.
+- 23 Dec 2026, 0.7.1 (0b1ca7f). In combat, menu 1 (three-slot ARC) reached PostClick stage requested. B matched native Cancel (EUIQuickdrawButton1:MiddleButton). The user confirmed closure. The log showed escaped, no slot, PAD1 and PAD2 unbound and Escape restored to TOGGLEGAMEMENU.
 - 0.7.0, 7e970a7 — combat menu 1 prepared but PAD2 was unbound while native Cancel was active. B cleared the target and left Quickdraw open.
 - 0.6.2, 7eefc83 — live menu 1 exposed native Select and Cancel during combat. Escape closed without a slot or visible error.
 - 23 Dec 2026, 89ac679, 0.6.1 — the secure combat state driver saw numeric right-stick coordinates. Stick motion, retention and execution remain unverified.
