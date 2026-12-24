@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3
+
+- Replace cursor requests with a scoped temporary camera-stick mapping during combat preview. Skip unsupported, locked and secure settings.
+
 ## 0.8.2
 
 - Log early cursor loss and retry once on the same focused combat ARC menu after the opening input settles.

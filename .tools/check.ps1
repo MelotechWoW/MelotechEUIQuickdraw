@@ -68,7 +68,12 @@ if ([regex]::Matches($lua, [regex]::Escape($reviewed)).Count -ne 1 -or
     throw 'Review temporary cancel ownership and cleanup'
 }
 $lua = $lua.Replace($reviewed, '')
-if ($lua -match '\b\d+\.\d+\.\d+\b' -or $lua -notmatch 'C_AddOns\.GetAddOnMetadata' -or $lua -match '\b(SetBinding|SetOverrideBinding\w*|SetCVar|SetTempCVar|RunMacroText)\s*\(') {
+# Only the temporary combat camera mapping and matching removal are reviewed.
+foreach ($call in @('C_CVar.SetTempCVar("GamePadCameraStick", "0")','C_CVar.RemoveTempCVar("GamePadCameraStick")')) {
+    if ([regex]::Matches($lua, [regex]::Escape($call)).Count -ne 1) { throw 'Review temporary camera control' }
+    $lua = $lua.Replace($call, '')
+}
+if ($lua -match '\b\d+\.\d+\.\d+\b' -or $lua -notmatch 'C_AddOns\.GetAddOnMetadata' -or $lua -match '\b(SetBinding|SetOverrideBinding\w*|SetCVar|SetTempCVar|RemoveTempCVar|RunMacroText)\s*\(') {
     throw 'Review version, input or action change in diagnostic'
 }
 if ((Get-FileHash MelotechSmall.tga).Hash -ne '43010EFB88DD24426F07002344C9E39CD4E48267AEF463FE109BBB42E6E65317') { throw 'Unexpected icon' }

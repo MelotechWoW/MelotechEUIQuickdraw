@@ -2,7 +2,8 @@
 
 ## Baseline and evidence
 
-- Pending 0.8.2 — check cursor loss timing, single retry, camera during aim and after close, walking and B.
+- Pending 0.8.3 — verify temporary camera mapping, walking, B, camera return and no blocked actions.
+- 0.8.2, 5364b1b — cursor control dropped at samples 0 and 5. Camera moved. Walking, highlighting and cancellation worked.
 - 0.8.1, 25d3c4f — cursor enabled at opening but off by first aim. Camera rotated in combat. All three slots highlighted, B escaped without firing and bindings returned.
 - 0.8.0, 1a38965 — all three slots previewed. User observed camera rotation and walking. Cursor enabled at open. Preview stopped at combat exit four seconds before menu close. Timing of camera movement unknown.
 

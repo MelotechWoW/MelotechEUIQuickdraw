@@ -197,35 +197,47 @@ local function installBindings()
     bindings("Open")
 end
 
--- Only acquire from a known off state. Allow one early retry after the
--- opening input settles, never a continuous fight with another UI.
-local cursorOwned
-local function releaseCursor()
-    if not cursorOwned then return end
-    if read(IsGamePadCursorControlEnabled) ~= "false" then
-        pcall(SetGamePadCursorControl, false)
-    end
-    cursorOwned = read(IsGamePadCursorControlEnabled) ~= "false"
-    report(cursorOwned and "Cursor restore pending." or "Cursor restored.", cursorOwned)
+-- Temporary layer only. Never rewrite the user's saved stick mapping.
+local cameraKey, cameraOwned = "GamePadCameraStick", false
+local function cameraOff(value)
+    return value == "0" or value == "None"
 end
 
-local function acquireCursor()
-    if cursorOwned or type(SetGamePadCursorControl) ~= "function"
-        or read(IsGamePadCursorControlEnabled) ~= "false" then
-        return report("Combat cursor unchanged.")
+local function releaseCamera()
+    if not cameraOwned then return end
+    local current = read(C_CVar.GetCVar, cameraKey)
+    if cameraOff(current) or current == "unknown" then
+        local ok = pcall(function() C_CVar.RemoveTempCVar("GamePadCameraStick") end)
+        current = read(C_CVar.GetCVar, cameraKey)
+        cameraOwned = not ok or cameraOff(current)
+        report("Camera after release=" .. current, cameraOwned)
+    else
+        cameraOwned = false
+        report("Camera mapping changed; left intact.")
     end
-    cursorOwned = true
-    local ok = pcall(SetGamePadCursorControl, true)
-    local state = read(IsGamePadCursorControlEnabled)
-    if state == "false" then cursorOwned = false end
-    report("Combat cursor=" .. state .. " request=" .. tostring(ok))
-    return ok and state == "true"
+end
+
+local function acquireCamera()
+    if cameraOwned or not C_CVar or not C_CVar.GetCVarInfo or not C_CVar.GetCVar
+        or not C_CVar.SetTempCVar or not C_CVar.RemoveTempCVar then
+        return report("Temporary camera control unavailable.")
+    end
+    local valid, value, _, _, _, locked, secure, readonly = pcall(C_CVar.GetCVarInfo, cameraKey)
+    report("Camera stick=" .. tostring(value) .. " locked=" .. tostring(locked)
+        .. " secure=" .. tostring(secure) .. " readonly=" .. tostring(readonly))
+    if not valid or locked ~= false or secure ~= false or readonly ~= false
+        or (value ~= "2" and value ~= "Right") then return end
+    cameraOwned = true
+    local ok = pcall(function() C_CVar.SetTempCVar("GamePadCameraStick", "0") end)
+    local current = read(C_CVar.GetCVar, cameraKey)
+    report("Temporary camera stick=" .. current .. " request=" .. tostring(ok))
+    if not ok or not cameraOff(current) then releaseCamera() end
 end
 
 local function stop(reason)
     if not active then return end
     active = false
-    releaseCursor()
+    releaseCamera()
     pressedCell, pressedSlot = nil, nil
     local cleared = pcall(releaseBindings)
     listener:Hide()
@@ -283,27 +295,9 @@ local function sample()
     if not state or not state.sticks then return false end
     local right = state.sticks[2]
     if not right then return false end
-    if active.combat then
-        local mode = read(IsGamePadCursorControlEnabled)
-        if mode == "false" and cursorOwned then
-            cursorOwned = false
-            report("Combat cursor lost at sample " .. samples)
-        end
-        local age = GetTime() - active.opened
-        if active.retry and age > 1.5 then active.retry = false end
-        if active.retry and age >= 0.25 and mode == "false" then
-            active.retry = false
-            local button = resolveRoutes()
-            if button == active.button and view:LayoutMode() == "ARC" then
-                report("Combat cursor retry.")
-                acquireCursor()
-                mode = read(IsGamePadCursorControlEnabled)
-            end
-        end
-        if right.len >= 0.35 and active.cursorAtAim ~= mode then
-            active.cursorAtAim = mode
-            report("Combat aim cursor=" .. mode)
-        end
+    if active.combat and right.len >= 0.35 and not active.aimLogged then
+        active.aimLogged = true
+        report("Combat aim camera stick=" .. read(C_CVar and C_CVar.GetCVar, cameraKey))
     end
     peak = math.max(peak, right.len)
     preview(right)
@@ -429,8 +423,7 @@ local function inspectCombat(token)
     if active or blocked(true) or GetBindingAction("PAD2", true) ~= cancelRoute then return end
     token.combat = true
     beginTrial(arc, token)
-    token.opened = GetTime()
-    token.retry = acquireCursor()
+    acquireCamera()
     report("Combat preview only. B cancels.", true)
 end
 
@@ -600,7 +593,7 @@ probe:SetScript("OnEvent", function(_, event)
         return
     end
     if event == "PLAYER_REGEN_ENABLED" then
-        releaseCursor()
+        releaseCamera()
         if active and active.combat then
             local ok, reason = pcall(blocked)
             if not ok or reason or GetTime() >= deadline then

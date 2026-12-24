@@ -48,12 +48,20 @@ local function tick()
     pendingTimers={}
     for _,cb in ipairs(queue) do cb() end
 end
-local cursor, cursorChanges = false, 0
+local camera, changes, protected = "2", 0, false
 local env = {
-    IsGamePadCursorControlEnabled=function() return cursor end,
-    SetGamePadCursorControl=function(on)
-        cursor, cursorChanges = on, cursorChanges+1
-    end,
+    C_CVar={
+        GetCVarInfo=function() return camera,"2",false,false,false,protected,false end,
+        GetCVar=function() return camera end,
+        SetTempCVar=function(key,value)
+            assert(key=="GamePadCameraStick" and value=="0" and combat and camera=="2")
+            changes, camera=changes+1,value
+        end,
+        RemoveTempCVar=function(key)
+            assert(key=="GamePadCameraStick" and camera=="0")
+            changes, camera=changes+1,"2"
+        end,
+    },
     UIParent={GetEffectiveScale=function() return 1 end},
     GetCursorPosition=function() return x,100 end,
     GetBindingKey=function(command) assert(command=="EUI_RADIAL1") return "SHIFT-INSERT" end,
@@ -287,14 +295,7 @@ menu:Show()
 latch()
 menu:OnShow(); tick()
 assert(bound==route and not aRoute and not listener.visible)
-assert(cursor and probe.OnUpdate and not confirm.type)
-cursor=false
-now=now+.1
-probe:OnUpdate(.1)
-assert(not cursor and cursorChanges==1)
-now=now+.2
-probe:OnUpdate(.2)
-assert(cursor and cursorChanges==2)
+assert(camera=="0" and probe.OnUpdate and not confirm.type)
 stick.x,stick.y,stick.len=0,1,1
 probe:OnUpdate(.1)
 assert(view.selected==1)
@@ -312,46 +313,42 @@ bound=nil -- EUI's cancel owner clears all menu bindings.
 attrs.eqdWhy="escaped"
 menu:Hide(); menu:OnHide()
 assert(log[#log]:find("Combat close reason=escaped",1,true))
-assert(not cursor and cursorChanges==3)
+assert(camera=="2" and changes==2)
 idle()
 tick()
-cursor=true
+protected=true
 menu:Show(); latch(); menu:OnShow(); tick()
-assert(probe.OnUpdate)
+assert(probe.OnUpdate and camera=="2")
 timers[20]()
-assert(cursor and cursorChanges==3 and not probe.OnUpdate)
+assert(changes==2 and not probe.OnUpdate)
 bound=nil
 menu:Hide(); menu:OnHide(); tick()
-cursor=false
+protected=false
 menu:Show(); latch(); menu:OnShow(); tick()
-assert(cursor)
-cursor=false
-now=now+.3
-probe:OnUpdate(.3)
-assert(cursor)
-cursor=false
-now=now+.3
-probe:OnUpdate(.3)
-assert(not cursor)
+assert(camera=="0")
+camera="1"
+timers[20]()
+assert(camera=="1" and changes==3)
 bound=nil
 menu:Hide(); menu:OnHide(); tick()
+camera="2"
 menu:Show(); latch(); menu:OnShow(); tick()
-assert(cursor)
+assert(camera=="0")
 rawset(env,"WorldMapFrame",menu)
 probe:OnUpdate(.1)
 rawset(env,"WorldMapFrame",nil)
-assert(not cursor and not probe.OnUpdate)
+assert(camera=="2" and not probe.OnUpdate)
 bound=nil
 menu:Hide(); menu:OnHide(); tick()
 menu:Show(); menu:OnShow()
 menu:Hide(); menu:OnHide(); tick()
 idle()
 menu:Show(); latch(); menu:OnShow(); tick()
-assert(cursor)
+assert(camera=="0")
 local originalTimeout=timers[20]
 combat=false
 probe:OnEvent("PLAYER_REGEN_ENABLED")
-assert(not cursor and probe.OnUpdate and listener.visible and not aRoute and bound==route)
+assert(camera=="2" and probe.OnUpdate and listener.visible and not aRoute and bound==route)
 assert(originalTimeout==timers[20] and getfenv(latch).control.ready)
 listener:OnGamePadStick("Right")
 assert(not listener.pass)
