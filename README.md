@@ -38,8 +38,6 @@ Install EllesmereUI with Quickdraw enabled. For manual installation, download th
 
 Turn gamepad support on or off outside combat with `/meqd` or the checkbox in **Options → AddOns → Melotech EUI Quickdraw**. The change takes effect immediately and applies across your account. Your Quickdraw settings stay intact.
 
-To see troubleshooting messages, enable **Show diagnostic messages in chat** in the same panel. It’s off by default.
-
 ## License
 
 The code and documentation are open source under the [Apache License 2.0](LICENSE). The Melotech name, logos and bundled icon are reserved separately. See [Branding and fork guidelines](BRANDING.md) before redistributing a build.

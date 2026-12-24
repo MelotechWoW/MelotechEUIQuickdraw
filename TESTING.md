@@ -2,7 +2,7 @@
 
 ## 1.0.0 local candidate
 
-Pending in-game acceptance. Controller behavior is unchanged from 0.16.1. Verify settings persistence, aim and release, A/B, movement, camera restoration and a submenu in ordinary combat. Watch for Lua errors or blocked actions. Avoid opening another window while the menu is active in combat. Native CurseForge packaging remains unverified until the first approved tag.
+The user accepted 86e698f in game. The follow-up removes diagnostic chat and its settings row. Verify the remaining checkbox and silent operation. Verify settings persistence, aim and release, A/B, movement, camera restoration and a submenu in ordinary combat. Watch for Lua errors or blocked actions. Avoid opening another window while the menu is active in combat. Native CurseForge packaging remains unverified until the first approved tag.
 
 ## Visible cursor
 
@@ -83,7 +83,7 @@ Automated combat expiry regression (0.15.4). The Lua harness advances 1,500 simu
 
 Record commit, manifest version, client build, EUI version, date, steps, observed result and untested cases. Keep simulations separate. Never commit account files or macro bodies.
 
-- [ ] Clean install, existing saved data, reload, optional chat and clean removal
+- [ ] Clean install, existing saved data, reload, silent operation and clean removal
 - [ ] Native controller movement, camera suppression, centered stick, rapid direction changes, stable selection and immediate release
 - [ ] Map, chat focus, other addons, unexpected close, timeout, disconnect, combat entry/exit and logout
 - [ ] Verify no stuck input, protected-action errors, taint, or polling while idle
@@ -144,7 +144,7 @@ Static review of 0.11.5 (bc608ab). Local validation and simulated Lua tests pass
 
 ### Performance and simplicity
 
-- [x] 0.12.0 removes routine telemetry. Verify optional chat and disabled behavior in Forever.
+- [x] 0.12.0 removes routine telemetry. The 1.0.0 candidate also removes optional chat output.
 - [x] 0.12.0 removes duplicate mapped reads during secure aim. Simulated tests cover repaint recovery. Live latency measurement remains pending.
 - [ ] Measure disabled, enabled with menu closed, sustained aiming, rapid open/close and combat on the same client and hardware. Compare the beta and candidate against EUI alone. Record sample counts, instrumentation overhead, CPU, frame time, allocations, median and p95 latency to highlight, confirm and restore. Count wrong actions and dropped presses separately. Verify no idle OnUpdate, stuck overrides or accumulating callbacks after repeated toggles. Include the registered combat driver in idle measurements.
 
